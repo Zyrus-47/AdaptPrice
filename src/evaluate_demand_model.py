@@ -1,16 +1,4 @@
-"""AdaptPrice Phase 3: Model Evaluation, Error Analysis & SHAP Explainability.
-
-Loads the saved best model, preprocessor, metadata, and untouched holdout test
-predictions (`reports/phase3/test_predictions.csv.gz`), then performs:
-  1. Model comparison charts (MAE, RMSE, WAPE, R²).
-  2. Actual vs predicted demand analysis and systematic bias diagnostics.
-  3. Product-level error analysis (worst-predicted SKUs & high-demand top-100 slice).
-  4. SHAP TreeExplainer analysis (beeswarm summary + importance bar chart).
-  5. Detailed Markdown evaluation report (`reports/phase3/model_evaluation.md`).
-
-Usage:
-    python src/evaluate_demand_model.py
-"""
+"""Demand model evaluation, error analysis, and SHAP explainability."""
 
 from __future__ import annotations
 
@@ -53,13 +41,11 @@ MUTED_COLOR = "#7f8c8d"
 
 
 def load_product_names() -> pd.Series:
-    """Load canonical display product name per stock_code from Phase 1 output."""
     df = pd.read_csv(config.CLEANED_DATA_PATH, usecols=["stock_code", "description"], dtype=str)
     return df.groupby("stock_code")["description"].agg(lambda s: s.value_counts().index[0])
 
 
 def plot_model_comparison(comp_df: pd.DataFrame, out_dir: Path) -> Path:
-    """Plot side-by-side comparison of MAE, RMSE, WAPE, and R² on the test set."""
     test_comp = comp_df[comp_df["split"] == "test"].copy()
     models = test_comp["model"].tolist()
     colors = [MUTED_COLOR, PRIMARY_COLOR, TEAL_COLOR][: len(models)]
@@ -94,7 +80,6 @@ def plot_model_comparison(comp_df: pd.DataFrame, out_dir: Path) -> Path:
 
 
 def plot_actual_vs_predicted_and_bias(test_df: pd.DataFrame, best_name: str, out_dir: Path) -> Path:
-    """Plot daily aggregate actual vs predicted demand and residual bias profile."""
     daily_agg = (
         test_df.groupby("date")
         .agg(
@@ -107,7 +92,6 @@ def plot_actual_vs_predicted_and_bias(test_df: pd.DataFrame, best_name: str, out
 
     fig, axes = plt.subplots(1, 2, figsize=(15.5, 5.2), gridspec_kw={"width_ratios": [1.55, 1]})
 
-    # Left: Daily total unit demand actual vs predicted
     ax = axes[0]
     ax.plot(daily_agg["date"], daily_agg["actual"], color="#222222", linewidth=1.8, label="Actual Total Daily Units")
     ax.plot(daily_agg["date"], daily_agg["pred_best"], color=TEAL_COLOR, linewidth=1.8, alpha=0.9, label=f"{best_name} Predicted")
@@ -118,7 +102,6 @@ def plot_actual_vs_predicted_and_bias(test_df: pd.DataFrame, best_name: str, out
     ax.tick_params(axis="x", rotation=30)
     ax.legend(fontsize=8.8)
 
-    # Right: Residual error distribution (pred - actual, clipped to [-40, 40])
     ax = axes[1]
     residuals = (test_df["pred_best"] - test_df["daily_quantity"]).clip(-40, 40)
     mean_bias = float((test_df["pred_best"] - test_df["daily_quantity"]).mean())
@@ -143,7 +126,6 @@ def plot_product_error_analysis(
     slice_metrics: dict[str, dict[str, float]],
     out_dir: Path,
 ) -> Path:
-    """Plot Top 10 highest-error products and WAPE across demand segments."""
     top10_err = prod_err_df.nlargest(10, "total_abs_error").copy()
     labels = top10_err["product_name"].str.slice(0, 28) + " (" + top10_err["stock_code"] + ")"
 
@@ -191,7 +173,6 @@ def run_shap_analysis(
     feature_cols: list[str],
     out_dir: Path,
 ) -> pd.DataFrame:
-    """Run TreeExplainer SHAP on a reproducible sample of test rows and save charts."""
     sample_n = min(config.SHAP_SAMPLE_SIZE, len(test_df))
     sample_df = test_df.sample(n=sample_n, random_state=config.MODEL_RANDOM_SEED).copy()
     X_sample_proc = preprocessor.transform(sample_df[feature_cols]).astype(np.float32)
@@ -200,7 +181,6 @@ def run_shap_analysis(
     explainer = shap.TreeExplainer(model)
     shap_values = explainer.shap_values(X_sample_named)
 
-    # Mean absolute SHAP importance + direction correlation with feature value
     mean_abs = np.mean(np.abs(shap_values), axis=0)
     corrs = []
     for j in range(len(feature_cols)):
@@ -226,7 +206,6 @@ def run_shap_analysis(
         shap_imp_df["mean_abs_shap"] / shap_imp_df["mean_abs_shap"].sum() * 100.0, 2
     )
 
-    # 1. SHAP Summary Beeswarm Plot (Top 15 features)
     plt.figure(figsize=(10.5, 6.8))
     shap.summary_plot(shap_values, X_sample_named, max_display=15, show=False)
     plt.title("SHAP Summary Plot — Impact on Log-Demand Margin (Top 15 Features)", fontsize=12, fontweight="bold", pad=12)
@@ -234,7 +213,6 @@ def run_shap_analysis(
     plt.savefig(out_dir / "04_shap_summary_beeswarm.png", dpi=150, bbox_inches="tight")
     plt.close("all")
 
-    # 2. Clean SHAP Feature Importance Bar Chart (Top 15 features)
     top15 = shap_imp_df.head(15).copy()
     fig, ax = plt.subplots(figsize=(10, 6.0))
     bar_colors = [TEAL_COLOR if c >= 0 else ACCENT_COLOR for c in top15["feature_shap_corr"]]
@@ -268,7 +246,6 @@ def write_evaluation_markdown(
     shap_imp_df: pd.DataFrame,
     out_path: Path,
 ) -> None:
-    """Write comprehensive Phase 3 evaluation report (`reports/phase3/model_evaluation.md`)."""
     best_name = metadata["selected_model_name"]
     test_comp = comp_df[comp_df["split"] == "test"]
     val_comp = comp_df[comp_df["split"] == "internal_val"]
@@ -416,7 +393,6 @@ def write_evaluation_markdown(
 
 
 def run_evaluation() -> dict[str, object]:
-    """Execute full Phase 3 evaluation, error diagnostics, SHAP explainability, and report generation."""
     model, preprocessor, metadata = load_demand_artifacts()
     comp_df = pd.read_csv(config.MODEL_COMPARISON_PATH)
     panel_comp_df = pd.read_csv(config.PANEL_COMPARISON_PATH)
@@ -435,7 +411,6 @@ def run_evaluation() -> dict[str, object]:
     best_name = metadata["selected_model_name"]
     top100_skus = set(metadata["top100_train_demand_skus"])
 
-    # Segment evaluations
     segments = {
         "all_test": test_df,
         "top100_high_demand": test_df[test_df["stock_code"].isin(top100_skus)],
@@ -449,7 +424,6 @@ def run_evaluation() -> dict[str, object]:
         m["n_rows"] = int(len(sub))
         slice_metrics[seg_key] = m
 
-    # Product-level error analysis
     test_df["abs_err"] = np.abs(test_df["daily_quantity"] - test_df["pred_best"])
     test_df["err"] = test_df["pred_best"] - test_df["daily_quantity"]
     prod_err_df = (
@@ -473,7 +447,6 @@ def run_evaluation() -> dict[str, object]:
     prod_err_df["product_name"] = prod_err_df["product_name"].fillna("")
     top10_err = prod_err_df.nlargest(10, "total_abs_error").copy()
 
-    # Save charts
     plot_model_comparison(comp_df, config.PHASE3_REPORT_DIR)
     plot_actual_vs_predicted_and_bias(test_df, best_name, config.PHASE3_REPORT_DIR)
     plot_product_error_analysis(prod_err_df, slice_metrics, config.PHASE3_REPORT_DIR)

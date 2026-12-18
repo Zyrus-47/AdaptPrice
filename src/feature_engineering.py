@@ -1,15 +1,4 @@
-"""AdaptPrice Phase 2: Product-Day Aggregation & Feature Engineering Pipeline.
-
-Reads the Phase 1 cleaned transaction dataset (`Data/processed/cleaned_retail_data.csv`),
-aggregates transactions to the product-day (`stock_code`, `date`) level, engineers
-leak-free calendar, historical demand, price, and product features, adds clearly
-labelled simulated business variables (`sim_*`) driven by `config.py`, assigns
-a chronological train/test split, and saves:
-  - Data/processed/product_daily_features.csv
-
-Usage:
-    python src/feature_engineering.py
-"""
+"""Product-day aggregation and feature engineering pipeline."""
 
 from __future__ import annotations
 
@@ -18,7 +7,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-# Allow running directly via `python src/feature_engineering.py`
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -27,11 +15,10 @@ import config
 
 
 def load_cleaned_transactions(path: Path = config.CLEANED_DATA_PATH) -> pd.DataFrame:
-    """Load the cleaned transaction-level dataset produced in Phase 1."""
     if not path.exists():
         raise FileNotFoundError(
             f"Cleaned transaction data not found at {path}. "
-            "Run Phase 1 (`python src/data_cleaning.py`) first."
+            "Run `python src/data_cleaning.py` first."
         )
     df = pd.read_csv(
         path,
@@ -43,11 +30,6 @@ def load_cleaned_transactions(path: Path = config.CLEANED_DATA_PATH) -> pd.DataF
 
 
 def aggregate_product_daily(cleaned_df: pd.DataFrame) -> pd.DataFrame:
-    """Aggregate transactions to product-day level strictly by `stock_code`.
-
-    Grouping by `stock_code` (never `description`) avoids splitting a single SKU
-    whose wording changed over time.
-    """
     df = cleaned_df.copy()
     df["date"] = df["invoice_date"].dt.normalize()
 
@@ -77,13 +59,12 @@ def aggregate_product_daily(cleaned_df: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_calendar_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Add calendar & seasonality indicators derived purely from `date`."""
     out = df.copy()
     dt = out["date"]
-    out["day_of_week"] = dt.dt.dayofweek.astype(int)          # 0=Mon .. 6=Sun
-    out["day_of_month"] = dt.dt.day.astype(int)               # 1..31
-    out["month"] = dt.dt.month.astype(int)                    # 1..12
-    out["quarter"] = dt.dt.quarter.astype(int)                # 1..4
+    out["day_of_week"] = dt.dt.dayofweek.astype(int)
+    out["day_of_month"] = dt.dt.day.astype(int)
+    out["month"] = dt.dt.month.astype(int)
+    out["quarter"] = dt.dt.quarter.astype(int)
     out["year"] = dt.dt.year.astype(int)
     out["is_weekend"] = (out["day_of_week"] >= 5).astype(int)
     out["is_month_end"] = dt.dt.is_month_end.astype(int)
@@ -91,32 +72,16 @@ def add_calendar_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_historical_demand_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Compute strictly past-only lag and calendar-time rolling demand features.
-
-    Anti-leakage design:
-    - `sales_lag_1`: previous active sale's quantity (`shift(1)`), NaN on a
-      product's first observed date (no fabricated pre-history).
-    - `prev_7d_sales` / `prev_14d_sales`: sum of units sold strictly in the
-      calendar windows [t - 7d, t - 1d] and [t - 14d, t - 1d] (`closed='left'`).
-      On day 1 of a product's history these remain NaN. Once a product has prior
-      history (`elapsed_days > 0`), an empty trailing window truthfully equals 0.
-    - `rolling_avg_7d` / `rolling_avg_14d`: true daily average rate over the
-      available trailing calendar window (`prev_Wd_sales / min(elapsed_days, W)`),
-      so slow-moving products are not overstated.
-    """
     out = df.sort_values(["stock_code", "date"]).reset_index(drop=True)
     grouped = out.groupby("stock_code", sort=False)
 
-    # Previous observed sales day quantity and calendar gap
     out["sales_lag_1"] = grouped["daily_quantity"].shift(1)
     prev_date = grouped["date"].shift(1)
     out["days_since_prev_sale"] = (out["date"] - prev_date).dt.days
 
-    # Elapsed calendar days since each product's first observed sale
     first_date = grouped["date"].transform("first")
     elapsed_days = (out["date"] - first_date).dt.days
 
-    # Strictly past calendar-time rolling sums using closed='left' (excludes day t)
     indexed = out.set_index("date")
     for window in config.ROLLING_WINDOWS_DAYS:
         roll_sum = (
@@ -126,8 +91,6 @@ def add_historical_demand_features(df: pd.DataFrame) -> pd.DataFrame:
             .reset_index(level=0, drop=True)
             .to_numpy()
         )
-        # Preserve NaN on day 1 (no history exists); for elapsed_days >= 1,
-        # an empty trailing window means 0 observed sales during that past window.
         roll_sum_clean = np.where(elapsed_days == 0, np.nan, np.nan_to_num(roll_sum, nan=0.0))
         denom = np.where(elapsed_days == 0, np.nan, np.minimum(elapsed_days, window))
         roll_avg = roll_sum_clean / denom
@@ -139,17 +102,11 @@ def add_historical_demand_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_price_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Compute past-only price reference features and price change percentage.
-
-    Uses strictly historical prices (`shift(1)` / expanding past median) so
-    future test-period prices never leak into earlier rows.
-    """
     out = df.sort_values(["stock_code", "date"]).reset_index(drop=True)
     grouped = out.groupby("stock_code", sort=False)
 
     out["prev_avg_price"] = grouped["avg_price"].shift(1).round(4)
 
-    # Expanding historical median of past avg_price (strictly before current date)
     shifted_price = grouped["avg_price"].shift(1)
     out["hist_median_price"] = (
         shifted_price.groupby(out["stock_code"], sort=False)
@@ -159,7 +116,6 @@ def add_price_features(df: pd.DataFrame) -> pd.DataFrame:
         .round(4)
     )
 
-    # Percentage price change relative to previous observed average price
     out["price_change_pct"] = np.where(
         out["prev_avg_price"].notna() & (out["prev_avg_price"] > 0),
         ((out["avg_price"] - out["prev_avg_price"]) / out["prev_avg_price"]) * 100.0,
@@ -170,18 +126,11 @@ def add_price_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_product_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Compute strictly expanding (past-only) product-level historical summaries.
-
-    Every metric uses observations strictly prior to `date` so there is zero
-    target leakage into day `t` or across the chronological train/test boundary.
-    """
     out = df.sort_values(["stock_code", "date"]).reset_index(drop=True)
     grouped = out.groupby("stock_code", sort=False)
 
-    # Count of strictly prior active sales days (0 on day 1 -> NaN for past stats)
     past_active_days = grouped.cumcount()
 
-    # Strictly prior cumulative totals via (cumsum - current_row)
     cum_qty_prior = grouped["daily_quantity"].cumsum() - out["daily_quantity"]
     cum_rev_prior = grouped["daily_revenue"].cumsum() - out["daily_revenue"]
     cum_tx_prior = grouped["num_transactions"].cumsum() - out["num_transactions"]
@@ -197,7 +146,6 @@ def add_product_features(df: pd.DataFrame) -> pd.DataFrame:
 
     out["hist_num_transactions"] = np.where(has_history, cum_tx_prior, np.nan)
 
-    # Product sales frequency = prior active sales days / elapsed calendar days
     first_date = grouped["date"].transform("first")
     elapsed_days = (out["date"] - first_date).dt.days
     out["product_sales_frequency"] = np.where(
@@ -211,7 +159,6 @@ def add_product_features(df: pd.DataFrame) -> pd.DataFrame:
 def add_chronological_split(
     df: pd.DataFrame, split_date: str = config.TRAIN_TEST_SPLIT_DATE
 ) -> pd.DataFrame:
-    """Assign chronological train/test labels based on `config.TRAIN_TEST_SPLIT_DATE`."""
     out = df.copy()
     cutoff = pd.Timestamp(split_date)
     out["dataset_split"] = np.where(out["date"] < cutoff, "train", "test")
@@ -219,25 +166,10 @@ def add_chronological_split(
 
 
 def add_simulated_business_variables(df: pd.DataFrame) -> pd.DataFrame:
-    """Generate clearly labelled, reproducible simulated business variables (`sim_*`).
-
-    IMPORTANT: These columns are synthetic approximations configured in `config.py`
-    because the UCI Online Retail II dataset does not contain actual unit costs,
-    inventory balances, or competitor prices. They MUST NOT be interpreted as
-    historical facts.
-
-    Anti-leakage guarantee:
-    - `sim_unit_cost` uses each SKU's training-period median price (falling back
-      to first observed price for test-only cold-start SKUs).
-    - `sim_available_inventory` scales from past-only demand (`rolling_avg_14d`
-      or `hist_avg_demand`, never day-t `daily_quantity`).
-    - `sim_competitor_price` references `hist_median_price` (falling back to
-      day-t `avg_price` only on a SKU's very first day).
-    """
+    """Attach reproducible simulated unit cost, opening stock, and competitor price."""
     out = df.sort_values(["stock_code", "date"]).reset_index(drop=True)
     rng = np.random.default_rng(config.SIMULATION_RANDOM_SEED)
 
-    # 1. Reproducible per-SKU assumed gross margin & estimated unit cost
     unique_skus = np.sort(out["stock_code"].unique())
     sku_margins = np.clip(
         rng.normal(
@@ -250,7 +182,6 @@ def add_simulated_business_variables(df: pd.DataFrame) -> pd.DataFrame:
     )
     margin_map = pd.Series(np.round(sku_margins, 4), index=unique_skus)
 
-    # Training-only median price per SKU (fallback: first observed price for cold-start test SKUs)
     train_median_price = (
         out.loc[out["dataset_split"] == "train"]
         .groupby("stock_code")["avg_price"]
@@ -264,7 +195,6 @@ def add_simulated_business_variables(df: pd.DataFrame) -> pd.DataFrame:
     sku_base_price = out["stock_code"].map(base_price_map).astype(float)
     out["sim_unit_cost"] = np.round(sku_base_price * (1.0 - out["sim_assumed_margin"]), 4)
 
-    # 2. Reproducible simulated daily opening inventory (past demand * days of cover)
     past_demand_proxy = np.where(
         out["rolling_avg_14d"].notna() & (out["rolling_avg_14d"] > 0),
         out["rolling_avg_14d"],
@@ -284,7 +214,6 @@ def add_simulated_business_variables(df: pd.DataFrame) -> pd.DataFrame:
         np.round(past_demand_proxy * days_of_cover),
     ).astype(int)
 
-    # 3. Reproducible simulated competitor reference price
     ref_price = np.where(out["hist_median_price"].notna(), out["hist_median_price"], out["avg_price"])
     comp_ratio = np.clip(
         rng.normal(
@@ -304,7 +233,6 @@ def add_simulated_business_variables(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_product_daily_features(cleaned_df: pd.DataFrame) -> pd.DataFrame:
-    """Run all Phase 2 aggregation and feature engineering stages in sequence."""
     daily_df = aggregate_product_daily(cleaned_df)
     daily_df = add_calendar_features(daily_df)
     daily_df = add_historical_demand_features(daily_df)
@@ -313,7 +241,6 @@ def build_product_daily_features(cleaned_df: pd.DataFrame) -> pd.DataFrame:
     daily_df = add_chronological_split(daily_df)
     daily_df = add_simulated_business_variables(daily_df)
 
-    # Arrange columns in explicit documented order
     ordered_cols = (
         config.IDENTIFIER_COLUMNS
         + [config.TARGET_COLUMN]
@@ -327,7 +254,6 @@ def run_feature_engineering(
     cleaned_path: Path = config.CLEANED_DATA_PATH,
     output_path: Path = config.PRODUCT_DAILY_FEATURES_PATH,
 ) -> pd.DataFrame:
-    """Execute end-to-end Phase 2 feature engineering and save CSV output."""
     print(f"[AdaptPrice Phase 2] Loading Phase 1 cleaned data: {cleaned_path}")
     cleaned_df = load_cleaned_transactions(cleaned_path)
     print(f"  - Loaded {len(cleaned_df):,} cleaned transactions")

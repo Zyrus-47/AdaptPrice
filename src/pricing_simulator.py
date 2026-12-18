@@ -1,22 +1,4 @@
-"""AdaptPrice Phase 4: Interactive Pricing Scenario Simulator.
-
-Provides stateless, side-effect-free "what-if" pricing simulation built on top
-of `src/pricing_optimizer.py` and the saved Phase 3 XGBoost demand model.
-
-Supports:
-  - Testing custom candidate prices directly against current & recommended prices
-  - Overriding simulated available inventory
-  - Overriding simulated unit cost
-  - Applying an explicit scenario `demand_multiplier` (not a new trained model)
-  - Comparing named business scenarios side-by-side (e.g., Base Case, Low Stock,
-    Cost Inflation, Demand Surge, Demand Slump)
-
-All scenario modifications operate on copies and never mutate original datasets
-or Phase 1–3 artifacts.
-
-Usage (smoke test):
-    python src/pricing_simulator.py
-"""
+"""What-if pricing scenario simulator."""
 
 from __future__ import annotations
 
@@ -50,16 +32,6 @@ def simulate_pricing_scenario(
     reference_price: float | None = None,
     artifacts: tuple[object, object, dict[str, object]] | None = None,
 ) -> dict[str, object]:
-    """Run a single isolated pricing what-if scenario without mutating source data.
-
-    Returns:
-        dict with keys:
-          - `optimization`: full output from `optimize_product_price` under scenario inputs
-          - `custom_price_eval`: dict of metrics for `custom_candidate_price` (if supplied)
-          - `comparison_table`: clean DataFrame comparing Current vs Recommended (and Custom)
-          - `scenario_inputs`: explicit record of scenario overrides applied
-    """
-    # Operate strictly on a shallow copy so caller data is never mutated
     snap_copy = dict(product_snapshot) if isinstance(product_snapshot, Mapping) else product_snapshot.to_dict()
 
     opt_result = optimize_product_price(
@@ -182,14 +154,6 @@ def run_scenario_comparison(
     price_range_pct: float = config.DEFAULT_PRICE_RANGE_PCT,
     artifacts: tuple[object, object, dict[str, object]] | None = None,
 ) -> pd.DataFrame:
-    """Compare multiple named pricing scenarios for one product side-by-side.
-
-    Each scenario dict may specify:
-      - `name`: scenario label
-      - `cost_multiplier` (default 1.0) or explicit `unit_cost`
-      - `inventory_override` or `inventory_multiplier` (default 1.0)
-      - `demand_multiplier` (default 1.0)
-    """
     snap = dict(product_snapshot) if isinstance(product_snapshot, Mapping) else product_snapshot.to_dict()
     base_cost = float(snap["sim_unit_cost"])
     base_inv = float(snap["sim_available_inventory"])

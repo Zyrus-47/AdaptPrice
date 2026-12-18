@@ -1,32 +1,4 @@
-"""AdaptPrice Phase 2: Product-Level Price Elasticity Estimation.
-
-Estimates within-product price elasticity using log-log OLS regression:
-
-    log(daily_quantity) = intercept + elasticity * log(avg_price) + error
-
-Key methodological safeguards:
-1. Strictly within-product variation (grouped by `stock_code`, never cross-product).
-2. Explicit eligibility filters (`ELASTICITY_MIN_OBSERVATIONS`,
-   `ELASTICITY_MIN_DISTINCT_PRICES`, `ELASTICITY_MIN_PRICE_CV` in `config.py`).
-3. Full uncertainty and goodness-of-fit diagnostics (standard error, 95% CI,
-   t-statistic, p-value, R-squared, quality tier).
-4. Wholesale / quantity-discount sensitivity check (`elasticity_retail` computed
-   excluding wholesale bulk-outlier days) plus a training-period-only estimate
-   (`elasticity_train`) to prevent leakage into Phase 3 evaluation.
-5. Observational caveat: observational log-log regressions measure historical
-   price-demand co-movement and do NOT prove causal price effects (confounders
-   include seasonality, promotions, and volume discounts).
-
-Outputs:
-  - Data/processed/price_elasticity.csv
-  - reports/phase2/01_elasticity_distribution.png
-  - reports/phase2/02_most_and_least_price_sensitive.png
-  - reports/phase2/03_wholesale_discount_bias_check.png
-  - reports/phase2/elasticity_summary.json
-
-Usage:
-    python src/price_elasticity.py
-"""
+"""Within-product log-log price elasticity estimation."""
 
 from __future__ import annotations
 
@@ -70,11 +42,6 @@ def fit_log_log_ols(
     quantities: np.ndarray,
     confidence_level: float = config.ELASTICITY_CONFIDENCE_LEVEL,
 ) -> dict[str, float]:
-    """Fit OLS regression log(quantity) = intercept + elasticity * log(price).
-
-    Uses closed-form OLS formulas and Student's t critical value for the
-    slope confidence interval and two-sided p-value.
-    """
     mask = np.isfinite(prices) & np.isfinite(quantities) & (prices > 0) & (quantities > 0)
     x = np.log(prices[mask])
     y = np.log(quantities[mask])
@@ -150,7 +117,6 @@ def fit_log_log_ols(
 
 
 def classify_quality_tier(row: dict[str, object]) -> str:
-    """Assign transparent reliability tier to an elasticity estimate."""
     if row["elasticity_status"] != "estimated" or pd.isna(row["elasticity"]):
         return "insufficient_data"
 
@@ -160,8 +126,6 @@ def classify_quality_tier(row: dict[str, object]) -> str:
     se = row["std_error"]
     elast = row["elasticity"]
 
-    # High confidence: ample observations, statistically significant (p < 0.05),
-    # non-trivial explanatory power, and reasonable standard error
     if (
         n_obs >= config.ELASTICITY_HIGH_CONF_MIN_OBS
         and pd.notna(p_val)
@@ -181,7 +145,6 @@ def classify_quality_tier(row: dict[str, object]) -> str:
 
 
 def classify_sensitivity(elasticity: float, status: str) -> str:
-    """Categorise economic price sensitivity while flagging positive/confounded slopes."""
     if status != "estimated" or pd.isna(elasticity):
         return "insufficient_data"
     if elasticity < -1.5:
@@ -194,7 +157,6 @@ def classify_sensitivity(elasticity: float, status: str) -> str:
 
 
 def load_product_names(cleaned_path: Path = config.CLEANED_DATA_PATH) -> pd.Series:
-    """Get canonical display description (mode) per stock_code for reporting only."""
     df = pd.read_csv(cleaned_path, usecols=["stock_code", "description"], dtype=str)
     return df.groupby("stock_code")["description"].agg(lambda s: s.value_counts().index[0])
 
@@ -203,7 +165,6 @@ def estimate_all_product_elasticities(
     daily_df: pd.DataFrame,
     product_names: pd.Series | None = None,
 ) -> pd.DataFrame:
-    """Estimate product-level price elasticity for every SKU in the product-day table."""
     records: list[dict[str, object]] = []
 
     for stock_code, group in daily_df.groupby("stock_code", sort=True):
@@ -216,7 +177,6 @@ def estimate_all_product_elasticities(
         price_cv = float(price_std / price_mean) if price_mean > 0 else 0.0
         wholesale_share = float(group["has_wholesale_order"].mean())
 
-        # Check eligibility criteria
         reasons: list[str] = []
         if n_obs < config.ELASTICITY_MIN_OBSERVATIONS:
             reasons.append(f"n_obs<{config.ELASTICITY_MIN_OBSERVATIONS}")
@@ -243,7 +203,6 @@ def estimate_all_product_elasticities(
             insufficient_reason = ""
             ols_all = fit_log_log_ols(prices, quantities)
 
-        # Sensitivity check 1: Retail-only days (excluding wholesale bulk-outlier days)
         retail_sub = group[~group["has_wholesale_order"]]
         n_retail_obs = len(retail_sub)
         n_retail_prices = int(np.unique(np.round(retail_sub["avg_price"].to_numpy(dtype=float), 2)).size) if n_retail_obs > 0 else 0
@@ -267,7 +226,6 @@ def estimate_all_product_elasticities(
             elasticity_retail = np.nan
             r2_retail = np.nan
 
-        # Sensitivity check 2: Training-period-only elasticity (strictly < TRAIN_TEST_SPLIT_DATE)
         train_sub = group[group["dataset_split"] == "train"]
         n_train_obs = len(train_sub)
         n_train_prices = int(np.unique(np.round(train_sub["avg_price"].to_numpy(dtype=float), 2)).size) if n_train_obs > 0 else 0
@@ -333,13 +291,9 @@ def estimate_all_product_elasticities(
 
 
 def generate_elasticity_charts(elast_df: pd.DataFrame, out_dir: Path) -> None:
-    """Create Phase 2 visualisations of elasticity distributions and wholesale sensitivity."""
     out_dir.mkdir(parents=True, exist_ok=True)
     est = elast_df[elast_df["elasticity_status"] == "estimated"].copy()
 
-    # ------------------------------------------------------------------
-    # Chart 1: Elasticity Distribution & Sensitivity Breakdown
-    # ------------------------------------------------------------------
     fig, axes = plt.subplots(1, 2, figsize=(15, 5.4))
 
     ax = axes[0]
@@ -382,9 +336,6 @@ def generate_elasticity_charts(elast_df: pd.DataFrame, out_dir: Path) -> None:
     fig.savefig(out_dir / "01_elasticity_distribution.png", bbox_inches="tight")
     plt.close(fig)
 
-    # ------------------------------------------------------------------
-    # Chart 2: Most vs Least Price-Sensitive High-Confidence Products
-    # ------------------------------------------------------------------
     hc = elast_df[(elast_df["quality_tier"] == "high_confidence") & (elast_df["elasticity"] < 0)].copy()
     hc_focus = hc[hc["total_revenue"] >= 5000].copy()
     if len(hc_focus) < 20:
@@ -395,7 +346,6 @@ def generate_elasticity_charts(elast_df: pd.DataFrame, out_dir: Path) -> None:
 
     fig, axes = plt.subplots(1, 2, figsize=(16, 6.0))
 
-    # Left: Most price-sensitive (most negative elasticity)
     ax = axes[0]
     labels_m = most_sens["product_name"].str.slice(0, 30) + " (" + most_sens["stock_code"] + ")"
     err_m = 1.96 * most_sens["std_error"]
@@ -405,7 +355,6 @@ def generate_elasticity_charts(elast_df: pd.DataFrame, out_dir: Path) -> None:
     ax.set_xlabel("Estimated Price Elasticity (± 95% CI)")
     ax.set_title("Top 10 Most Price-Sensitive Products\n(High-Confidence, Revenue ≥ £5k)")
 
-    # Right: Least price-sensitive (negative elasticity closest to 0)
     ax = axes[1]
     labels_l = least_sens["product_name"].str.slice(0, 30) + " (" + least_sens["stock_code"] + ")"
     err_l = 1.96 * least_sens["std_error"]
@@ -419,9 +368,6 @@ def generate_elasticity_charts(elast_df: pd.DataFrame, out_dir: Path) -> None:
     fig.savefig(out_dir / "02_most_and_least_price_sensitive.png", bbox_inches="tight")
     plt.close(fig)
 
-    # ------------------------------------------------------------------
-    # Chart 3: Quantity-Discount / Wholesale Bias Check
-    # ------------------------------------------------------------------
     both = est.dropna(subset=["elasticity", "elasticity_retail"]).copy()
     both = both[both["elasticity"].between(-5, 3) & both["elasticity_retail"].between(-5, 3)]
 
@@ -456,7 +402,6 @@ def run_price_elasticity(
     output_path: Path = config.PRICE_ELASTICITY_PATH,
     report_dir: Path = config.PHASE2_REPORT_DIR,
 ) -> tuple[pd.DataFrame, dict[str, object]]:
-    """Run product-level price elasticity estimation, save CSV, JSON metrics, and charts."""
     if not features_path.exists():
         raise FileNotFoundError(
             f"Product-day feature dataset not found at {features_path}. "

@@ -1,12 +1,4 @@
-"""Interactive Plotly chart builders styled with TBOTicketMVP's pure neutral dark palette.
-
-Zero blue tint:
-  - Canvas: #171717 / #121212
-  - Gridlines: #242424 | Axis borders: #2A2A2A
-  - Primary text: #ECECEC | Secondary: #9B9B9B
-  - Sage green accent (#7DB38A) for recommended prices, expected profit & positive drivers
-  - Neutral crisp light-grey (#ECECEC / #9B9B9B) for reference baselines & actuals
-"""
+"""Plotly chart builders for the dashboard."""
 
 from __future__ import annotations
 
@@ -31,7 +23,6 @@ BASE_LAYOUT = dict(
 
 
 def _apply_dark_axes(fig: go.Figure, x_title: str = "", y_title: str = "") -> go.Figure:
-    """Apply pure-neutral TBOTicketMVP gridline and typography defaults."""
     fig.update_xaxes(
         title=x_title,
         gridcolor="#222222",
@@ -59,7 +50,6 @@ def build_price_optimization_chart(
     custom_price: float | None = None,
     height: int = 335,
 ) -> go.Figure:
-    """Interactive Plotly curve of Expected Profit (or Revenue / Both) vs Candidate Price."""
     fig = go.Figure()
 
     if curve_df.empty:
@@ -187,7 +177,6 @@ def build_price_optimization_chart(
 
 
 def build_shap_importance_chart(shap_top_df: pd.DataFrame, max_features: int = 6, height: int = 270) -> go.Figure:
-    """Crisp horizontal SHAP global feature importance bar chart sized cleanly for narrow panes."""
     df = shap_top_df.head(max_features).copy().iloc[::-1]
     pretty_names = {
         "price_change_pct": "Price Change %",
@@ -256,7 +245,6 @@ def build_demand_forecast_chart(
     reveal_n: int | None = None,
     height: int = 385,
 ) -> go.Figure:
-    """Line chart distinguishing historical actuals, holdout actuals, and XGBoost predictions."""
     fig = go.Figure()
 
     if not hist_df.empty:
@@ -323,7 +311,6 @@ def build_price_profit_heatmap(
     rec_price: float | None,
     height: int = 340,
 ) -> go.Figure:
-    """Interactive Candidate Price x Weekday Expected Profit heatmap in pure neutral-to-sage palette."""
     weekday_order = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     pivot_profit = hm_df.pivot(index="weekday", columns="candidate_price", values="expected_profit").reindex(weekday_order)
     pivot_demand = hm_df.pivot(index="weekday", columns="candidate_price", values="predicted_demand").reindex(weekday_order)
@@ -373,7 +360,6 @@ def build_price_profit_heatmap(
 
 
 def build_seasonality_chart(monthly_records: list[dict[str, object]], height: int = 340) -> go.Figure:
-    """Interactive monthly revenue trend highlighting Q4 peaks in muted sage green."""
     mdf = pd.DataFrame(monthly_records)
     bar_colors = []
     for m_str in mdf["month_str"]:
@@ -413,7 +399,6 @@ def build_seasonality_chart(monthly_records: list[dict[str, object]], height: in
 
 
 def build_elasticity_comparison_chart(elasticity_df: pd.DataFrame, top_n: int = 10, height: int = 345) -> go.Figure:
-    """Horizontal bar chart of Top high-confidence products by absolute price elasticity."""
     hc = elasticity_df[
         (elasticity_df["quality_tier"] == "high_confidence")
         & (elasticity_df["elasticity"] < 0)

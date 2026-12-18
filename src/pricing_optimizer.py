@@ -1,29 +1,4 @@
-"""AdaptPrice Phase 4: Dynamic Pricing & Profit Optimisation Engine.
-
-Reuses the saved Phase 3 XGBoost Tweedie demand model (`models/best_demand_model.joblib`)
-and preprocessing pipeline (`models/demand_preprocessor.joblib`) without retraining.
-Evaluates a guarded grid of candidate prices for each product and selects the price
-that maximises expected profit (not revenue) subject to simulated unit cost and
-available inventory constraints.
-
-Core business equations:
-    Expected Units Sold = min(max(Predicted Demand, 0), Available Inventory)
-    Expected Revenue    = Candidate Price * Expected Units Sold
-    Expected Profit     = (Candidate Price - Unit Cost) * Expected Units Sold
-
-Important methodological rules:
-  1. Never multiplies predicted demand by OLS elasticity again (price sensitivity
-     is already embedded in the trained XGBoost demand model).
-  2. Updates all price-dependent features (`avg_price`, `price_change_pct`,
-     `sim_price_vs_competitor_ratio`) consistently via `src/predict_demand.py`.
-  3. Enforces configurable price guardrails (±20% default, ±30% hard maximum).
-  4. Never fabricates missing/invalid cost or inventory values; flags edge cases
-     and unprofitable scenarios transparently.
-  5. Clearly marks all unit costs, inventories, and expected profits as simulated.
-
-Usage:
-    python src/pricing_optimizer.py
-"""
+"""Dynamic pricing and profit optimisation engine."""
 
 from __future__ import annotations
 
@@ -45,7 +20,6 @@ def load_pricing_context(
     features_path: Path = config.PRODUCT_DAILY_FEATURES_PATH,
     elasticity_path: Path = config.PRICE_ELASTICITY_PATH,
 ) -> tuple[pd.DataFrame, pd.DataFrame, np.ndarray, tuple[object, object, dict[str, object]]]:
-    """Load Phase 2 processed tables and saved Phase 3 model artifacts (no retraining)."""
     features_df = pd.read_csv(
         features_path,
         parse_dates=["date"],
@@ -64,15 +38,7 @@ def build_product_snapshot(
     elasticity_df: pd.DataFrame | None = None,
     as_of_date: str | pd.Timestamp | None = None,
 ) -> dict[str, object]:
-    """Build a strictly past-only, Phase-3-panel-consistent feature snapshot for one SKU.
-
-    Why adjust `hist_avg_demand` using the causal trailing-K trading-day count?
-    Phase 2 `product_daily_features.csv` stores active-sales-day averages, whereas
-    the Phase 3 XGBoost model was trained on the causal complete panel (active days
-    + up to K=5 zero-sales trading days after each sale). Recomputing the single SKU's
-    past causal panel denominator takes <1 ms, uses zero future data, and keeps
-    inference features aligned with the trained model's feature distribution.
-    """
+    """Build a past-only SKU feature snapshot aligned with the training panel."""
     sku = str(stock_code).strip().upper()
     sub = features_df[features_df["stock_code"] == sku].sort_values("date")
     if as_of_date is not None:
@@ -82,7 +48,6 @@ def build_product_snapshot(
 
     latest = sub.iloc[-1].to_dict()
 
-    # Align past-only `hist_avg_demand` to the Phase 3 causal panel denominator
     if len(sub) > 1:
         tdates = trading_dates if trading_dates is not None else np.sort(features_df["date"].unique())
         date_to_idx = pd.Series(np.arange(len(tdates)), index=tdates)
@@ -93,7 +58,6 @@ def build_product_snapshot(
         prior_total_qty = float(sub["daily_quantity"].iloc[:-1].sum())
         latest["hist_avg_demand"] = round(prior_total_qty / prior_panel_days, 4)
 
-    # Attach non-modeling descriptive & elasticity metadata (never passed to XGBoost)
     latest["product_name"] = sku
     latest["elasticity_status"] = "unknown"
     latest["elasticity_all"] = np.nan
@@ -120,13 +84,6 @@ def generate_candidate_price_grid(
     price_range_pct: float = config.DEFAULT_PRICE_RANGE_PCT,
     n_points: int = config.DEFAULT_PRICE_GRID_POINTS,
 ) -> tuple[np.ndarray, float, float]:
-    """Generate an ordered candidate price grid strictly inside the configured guardrail.
-
-    Guarantees:
-      - `0 < price_range_pct <= config.MAX_PRICE_RANGE_PCT` (±30% hard cap).
-      - Every candidate price lies in `[min_price, max_price]` with floor >= 0.01.
-      - Exact `reference_price` is always included in the grid for clean comparison.
-    """
     if not np.isfinite(reference_price) or reference_price <= 0:
         raise ValueError(f"`reference_price` must be finite and > 0, got {reference_price}.")
     if not np.isfinite(price_range_pct) or price_range_pct <= 0:
@@ -143,7 +100,6 @@ def generate_candidate_price_grid(
     max_price = float(reference_price * (1.0 + price_range_pct))
 
     raw_grid = np.linspace(min_price, max_price, int(n_points))
-    # Include exact reference_price and clip strictly within guardrail bounds
     grid = np.unique(np.append(raw_grid, float(reference_price)))
     grid = np.clip(grid, min_price, max_price)
     return grid, min_price, max_price
@@ -157,12 +113,6 @@ def evaluate_price_grid(
     demand_multiplier: float = 1.0,
     artifacts: tuple[object, object, dict[str, object]] | None = None,
 ) -> pd.DataFrame:
-    """Evaluate predicted demand, revenue, and profit across candidate prices.
-
-    Uses the trained Phase 3 XGBoost demand model directly via `predict_demand`
-    without re-applying OLS elasticity. Applies explicit `demand_multiplier`
-    (for scenario testing) before capping fulfilled units at `available_inventory`.
-    """
     prices = np.round(np.asarray(list(candidate_prices), dtype=float), 4)
     if len(prices) == 0:
         raise ValueError("`candidate_prices` must contain at least one price.")
@@ -172,7 +122,6 @@ def evaluate_price_grid(
 
     base = dict(product_snapshot) if isinstance(product_snapshot, Mapping) else product_snapshot.to_dict()
     grid_input = pd.DataFrame([base] * len(prices))
-    # Ensure scenario-level simulated business features align with evaluation inputs
     grid_input["sim_unit_cost"] = cost_rounded
     grid_input["sim_available_inventory"] = inv_val
 
@@ -199,7 +148,6 @@ def evaluate_price_grid(
 
 
 def _is_valid_number(val: object, allow_zero: bool = True) -> bool:
-    """Check whether a value is a finite real number satisfying non-negativity."""
     if val is None:
         return False
     try:
@@ -221,19 +169,13 @@ def optimize_product_price(
     demand_multiplier: float = 1.0,
     artifacts: tuple[object, object, dict[str, object]] | None = None,
 ) -> dict[str, object]:
-    """Find the profit-maximising candidate price within the allowed price guardrail.
-
-    Returns a dictionary with:
-      - `summary`: flat metrics dict comparing current vs recommended pricing
-      - `curve_df`: full candidate-price curve DataFrame ready for plotting/Phase 5 UI
-    """
+    """Select the profit-maximising price within the configured guardrail."""
     snap = dict(product_snapshot) if isinstance(product_snapshot, Mapping) else product_snapshot.to_dict()
     warnings: list[str] = []
 
     stock_code = str(snap.get("stock_code", "UNKNOWN"))
     product_name = str(snap.get("product_name", stock_code))
 
-    # 1. Resolve reference price (prefer strictly past `hist_median_price`, fallback `avg_price`)
     if reference_price is not None:
         ref_price = reference_price
     elif _is_valid_number(snap.get("hist_median_price"), allow_zero=False):
@@ -244,11 +186,9 @@ def optimize_product_price(
     else:
         ref_price = np.nan
 
-    # 2. Resolve simulated unit cost & available inventory (never silently invent missing values!)
     cost_val = snap.get("sim_unit_cost") if unit_cost is None else unit_cost
     inv_val = snap.get("sim_available_inventory") if available_inventory is None else available_inventory
 
-    # Validate inputs explicitly
     invalid_reasons: list[str] = []
     if not _is_valid_number(ref_price, allow_zero=False):
         invalid_reasons.append(f"Invalid or missing reference_price ({ref_price}).")
@@ -309,14 +249,12 @@ def optimize_product_price(
             "demand predictions rely on global XGBoost features."
         )
 
-    # 3. Generate guarded candidate price grid (validates price_range_pct <= 30%)
     grid, min_price, max_price = generate_candidate_price_grid(
         reference_price=ref_price,
         price_range_pct=price_range_pct,
         n_points=n_grid_points,
     )
 
-    # 4. Evaluate full candidate price curve using identical assumptions
     curve_df = evaluate_price_grid(
         product_snapshot=snap,
         candidate_prices=grid,
@@ -326,15 +264,12 @@ def optimize_product_price(
         artifacts=artifacts,
     )
 
-    # Identify exact current/reference row in the grid
     ref_idx = int(np.argmin(np.abs(curve_df["candidate_price"].to_numpy() - ref_price)))
     cur_row = curve_df.iloc[ref_idx]
 
-    # Identify revenue-maximising price for educational contrast
     rev_max_idx = int(curve_df["expected_revenue"].idxmax())
     rev_max_row = curve_df.iloc[rev_max_idx]
 
-    # 5. Select profit-maximising candidate price (only if positive profit is achievable)
     profitable_df = curve_df[curve_df["is_profitable"]]
     if profitable_df.empty:
         status = "no_profitable_price"
@@ -365,7 +300,6 @@ def optimize_product_price(
         status = "optimal_found"
         is_profitable = True
         max_profit = float(profitable_df["expected_profit"].max())
-        # Tie-break near-identical maximum profit by choosing the price closest to reference_price
         near_opt = profitable_df[profitable_df["expected_profit"] >= max_profit - config.PROFIT_ZERO_EPSILON].copy()
         near_opt["_dist"] = np.abs(near_opt["candidate_price"] - ref_price)
         rec_idx = int(near_opt["_dist"].idxmin())
@@ -382,7 +316,6 @@ def optimize_product_price(
         cur_profit = float(cur_row["expected_profit"])
         uplift_abs = round(rec_profit - cur_profit, 4)
 
-        # Safe percentage uplift: never divide by zero or negative baseline profit!
         if cur_profit > config.PROFIT_ZERO_EPSILON:
             uplift_pct = round((uplift_abs / cur_profit) * 100.0, 2)
         else:
@@ -398,7 +331,6 @@ def optimize_product_price(
                 "recommended price restores positive margin within guardrail."
             )
 
-    # Add explicit plot markers to curve_df for direct Phase 4/5 visualisation reuse
     curve_df["is_reference_price"] = False
     curve_df.loc[ref_idx, "is_reference_price"] = True
     curve_df["is_recommended_price"] = False
@@ -453,7 +385,6 @@ def optimize_portfolio(
     price_range_pct: float = config.DEFAULT_PRICE_RANGE_PCT,
     n_grid_points: int = config.DEFAULT_PRICE_GRID_POINTS,
 ) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
-    """Run profit optimisation across a portfolio of stock codes."""
     if features_df is None or elasticity_df is None or artifacts is None:
         features_df, elasticity_df, trading_dates, artifacts = load_pricing_context()
 

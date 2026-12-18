@@ -1,20 +1,4 @@
-"""AdaptPrice — Intelligent Dynamic Pricing Dashboard.
-
-Styled with E:\\TBOTicketMVP's pure-neutral dark palette (#0D0D0D / #171717 /
-#212121 + #7DB38A sage-green accent), collapsible icon-rail sidebar, staged
-shimmer-to-reveal card animations, streaming text narratives, and multi-section
-workspace views.
-
-Backed strictly by Phases 1–4 artifacts and engines (no retraining, no duplicated
-pricing logic):
-  1. Price Optimiser  (3-section unified workspace, default landing page)
-  2. Demand Forecast  (2-section split + Play Forecast streaming reveal)
-  3. Insights         (2x2 dense analytics grid + streaming market summary)
-  4. About            (2-section overview + streaming problem & disclaimer)
-
-Launch:
-    streamlit run app.py
-"""
+"""AdaptPrice Streamlit dashboard."""
 
 from __future__ import annotations
 
@@ -44,6 +28,7 @@ from src.dashboard.data_loader import (
     GITHUB_REPO_URL,
     compute_weekday_profit_heatmap,
     get_elasticity_table,
+    get_missing_runtime_files,
     get_model_artifacts,
     get_model_comparison_table,
     get_phase1_eda_metrics,
@@ -63,9 +48,6 @@ from src.dashboard.styles import (
     render_streaming_text_card,
 )
 
-# ---------------------------------------------------------------------------
-# Page configuration
-# ---------------------------------------------------------------------------
 st.set_page_config(
     page_title="AdaptPrice — Dynamic Pricing Engine",
     page_icon="▲",
@@ -105,43 +87,29 @@ def _init_session_state() -> None:
 
 
 def _select_quick_sku(sku: str) -> None:
-    """Callback to switch SKU and navigate cleanly to Price Optimiser before widgets instantiate."""
     st.session_state["selected_sku"] = sku
     st.session_state["optimiser_sku_select"] = sku
     st.session_state["nav_page"] = "Price Optimiser"
 
 
 def _set_sidebar_collapsed(collapsed: bool) -> None:
-    """Toggle sidebar between full panel (252px) and minimized icon rail (70px)."""
     st.session_state["sidebar_collapsed"] = collapsed
 
 
 def _rail_navigate(page_name: str) -> None:
-    """Navigate cleanly to any page without widget-key collisions."""
     st.session_state["nav_page"] = page_name
 
 
 def _set_market_event(event_name: str) -> None:
-    """Switch active simulated market event cleanly via callback (no mid-script st.rerun)."""
     st.session_state["market_event"] = event_name
 
 
-# ---------------------------------------------------------------------------
-# Collapsible Icon-Rail Sidebar (Zero Dead Space + Clickable Icons When Minimized)
-# ---------------------------------------------------------------------------
 def render_sidebar() -> str:
-    """Render expanded full sidebar (252px) or minimized navigable icon rail (70px).
-
-    Uses persistent button keys (`rail_nav_*`) in both collapsed and expanded modes so
-    `st.session_state["nav_page"]` is never owned or garbage-collected by a conditionally
-    mounted radio widget.
-    """
     collapsed = bool(st.session_state["sidebar_collapsed"])
     active_page = str(st.session_state["nav_page"])
 
     with st.sidebar:
         if collapsed:
-            # --- Minimized 70px Icon Rail (navigable without reopening!) ---
             st.button(
                 "»",
                 key="btn_sb_expand",
@@ -167,7 +135,6 @@ def render_sidebar() -> str:
 
             st.markdown("<div style='height:10px; border-bottom:1px solid #2A2A2A; margin:10px 0;'></div>", unsafe_allow_html=True)
 
-            # Compact status indicator dot at bottom of icon rail
             st.markdown(
                 """
                 <div style="display:flex; flex-direction:column; align-items:center; gap:6px; padding-top:4px;"
@@ -180,7 +147,6 @@ def render_sidebar() -> str:
             )
             return active_page
 
-        # --- Expanded 252px Sidebar (Purposefully Populated, Zero Empty Space) ---
         hdr_l, hdr_r = st.columns([3.2, 1.0], vertical_alignment="center")
         with hdr_l:
             st.markdown(
@@ -207,7 +173,6 @@ def render_sidebar() -> str:
 
         st.markdown("<div style='border-bottom:1px solid #2A2A2A; margin:0.45rem 0 0.7rem 0;'></div>", unsafe_allow_html=True)
 
-        # Navigation (same persistent button keys as icon rail -> zero state loss!)
         st.markdown('<div class="ap-section-label">Navigation</div>', unsafe_allow_html=True)
         for name, icon, tooltip in NAV_ITEMS:
             is_active = active_page == name
@@ -221,7 +186,6 @@ def render_sidebar() -> str:
                 args=(name,),
             )
 
-        # Quick-Jump Featured SKUs (inspired by TBOTicketMVP quick ticket list)
         st.markdown('<div class="ap-section-label" style="margin-top:0.85rem;">Quick-Jump SKUs</div>', unsafe_allow_html=True)
         q_r1 = st.columns(2)
         q_r2 = st.columns(2)
@@ -238,7 +202,6 @@ def render_sidebar() -> str:
                     args=(sku,),
                 )
 
-        # Active Model Card
         _, _, metadata = get_model_artifacts()
         test_m = metadata["test_metrics"]["XGBoost"]
         st.markdown(
@@ -259,7 +222,6 @@ def render_sidebar() -> str:
             unsafe_allow_html=True,
         )
 
-        # Catalog & Guardrail Telemetry Card (eliminates dead bottom whitespace)
         st.markdown(
             f"""
             <div class="ap-card" style="margin-top:0.6rem; padding:0.75rem 0.85rem;">
@@ -284,11 +246,7 @@ def render_sidebar() -> str:
     return active_page
 
 
-# ---------------------------------------------------------------------------
-# Page 1 — Price Optimiser (3-Section Unified Workspace)
-# ---------------------------------------------------------------------------
 def render_price_optimiser_page() -> None:
-    """Three-pane pricing workspace with staged skeleton loaders & streaming synthesis."""
     catalog = get_product_catalog()
     sku_list = catalog["stock_code"].tolist()
     label_map = dict(zip(catalog["stock_code"], catalog["display_label"]))
@@ -338,7 +296,6 @@ def render_price_optimiser_page() -> None:
     curve_df = opt["curve_df"]
     snapshot = base_sim["snapshot"]
 
-    # --- Top 4 KPI Strip (Shimmer Loaders -> One-by-One Sequential Reveal) ---
     ref_p = summary["reference_price"]
     rec_p = summary["recommended_price"]
     uplift_abs = summary["profit_uplift_abs"]
@@ -445,9 +402,6 @@ def render_price_optimiser_page() -> None:
         else:
             st.info(summary["warnings"])
 
-    # ===================================================================
-    # 3-SECTION MULTI-PANE WORKSPACE
-    # ===================================================================
     sec_left, sec_mid, sec_right = st.columns([1.05, 1.65, 1.05], gap="medium")
 
     slider_key = f"what_if_slider_{chosen_sku}_{st.session_state['price_range_pct']}"
@@ -465,9 +419,6 @@ def render_price_optimiser_page() -> None:
     else:
         p_min, p_max, current_slider_val = 0.0, 0.0, None
 
-    # -------------------------------------------------------------------
-    # SECTION 1 (LEFT PANE): Market Events, What-If Simulator & Before/After
-    # -------------------------------------------------------------------
     with sec_left:
         st.markdown(
             """
@@ -506,7 +457,6 @@ def render_price_optimiser_page() -> None:
             unsafe_allow_html=True,
         )
 
-        # What-If Price Slider + Staggered Shimmer Reveal Readout
         if has_curve:
             st.markdown('<div class="ap-section-label">What-If Price Simulator</div>', unsafe_allow_html=True)
             step = max(0.01, round((p_max - p_min) / 40.0, 2))
@@ -560,7 +510,6 @@ def render_price_optimiser_page() -> None:
                     unsafe_allow_html=True,
                 )
 
-        # Before vs After Comparison (with Staged One-by-One Loading Card!)
         st.markdown('<div class="ap-section-label">Before vs After Pricing</div>', unsafe_allow_html=True)
         if "before_after_view_radio" not in st.session_state:
             st.session_state["before_after_view_radio"] = st.session_state["before_after_view"]
@@ -647,9 +596,6 @@ def render_price_optimiser_page() -> None:
                     st.session_state["_override_inv_val"] = i_val
                     st.rerun()
 
-    # -------------------------------------------------------------------
-    # SECTION 2 (CENTER PANE): Price Curve & Streaming Engine Synthesis
-    # -------------------------------------------------------------------
     with sec_mid:
         st.markdown(
             """
@@ -688,7 +634,6 @@ def render_price_optimiser_page() -> None:
         )
         st.plotly_chart(fig_opt, width="stretch", config={"displayModeBar": False})
 
-        # Streaming "Why This Price?" Brief (Skeleton -> Staged Thinking -> Word-by-Word Stream)
         if summary["is_profitable"] and pd.notna(rec_p):
             inv_note = (
                 "Inventory is binding at this price, so higher margins capture maximum value from scarce stock."
@@ -732,9 +677,6 @@ def render_price_optimiser_page() -> None:
             height=330,
         )
 
-    # -------------------------------------------------------------------
-    # SECTION 3 (RIGHT PANE): Elasticity, Inventory Meter, Staged Params & SHAP
-    # -------------------------------------------------------------------
     with sec_right:
         st.markdown(
             """
@@ -746,7 +688,6 @@ def render_price_optimiser_page() -> None:
             unsafe_allow_html=True,
         )
 
-        # Price Elasticity Card (shimmer + staggered reveal)
         el_status = str(summary.get("elasticity_status", "insufficient_data"))
         el_val = summary.get("elasticity_all")
         el_ret = summary.get("elasticity_retail")
@@ -794,7 +735,6 @@ def render_price_optimiser_page() -> None:
                 unsafe_allow_html=True,
             )
 
-        # Animated Inventory Status Meter
         disp_units = float(summary["recommended_expected_units"]) if summary["is_profitable"] and pd.notna(summary["recommended_expected_units"]) else (
             float(summary["current_expected_units"]) if pd.notna(summary["current_expected_units"]) else 0.0
         )
@@ -803,7 +743,6 @@ def render_price_optimiser_page() -> None:
         )
         render_inventory_meter(sim_inv, disp_units, disp_demand)
 
-        # Staged Loading Active Parameters Card
         st.markdown("<div style='height:0.35rem;'></div>", unsafe_allow_html=True)
         param_rows = [
             ("Sim. Unit Cost", f"£{summary['sim_unit_cost']:,.2f}", "default"),
@@ -813,18 +752,13 @@ def render_price_optimiser_page() -> None:
         ]
         render_staged_kv_card("Active Parameters", "Simulated", "muted", param_rows, f"pm-{anim_key}", height=180)
 
-        # Crisp Global SHAP Bar Chart
         st.markdown('<div class="ap-section-label" style="margin-top:0.35rem;">Global Model Drivers (SHAP)</div>', unsafe_allow_html=True)
         eval_summary = get_phase3_evaluation_summary()
         shap_df = pd.DataFrame(eval_summary["shap_top15"])
         st.plotly_chart(build_shap_importance_chart(shap_df, max_features=6, height=275), width="stretch", config={"displayModeBar": False})
 
 
-# ---------------------------------------------------------------------------
-# Page 2 — Demand Forecast (2-Section Split + Play Forecast & Streaming)
-# ---------------------------------------------------------------------------
 def render_demand_forecast_page() -> None:
-    """Two-pane holdout forecasting view with staged KPI loaders & streaming notes."""
     catalog = get_product_catalog()
     holdout_catalog = catalog[catalog["has_holdout_test"]].reset_index(drop=True)
     holdout_skus = holdout_catalog["stock_code"].tolist()
@@ -944,11 +878,7 @@ def render_demand_forecast_page() -> None:
         st.plotly_chart(build_shap_importance_chart(shap_df, max_features=6, height=265), width="stretch", config={"displayModeBar": False})
 
 
-# ---------------------------------------------------------------------------
-# Page 3 — Insights (2x2 Dense Analytics Grid + Streaming Insights Brief)
-# ---------------------------------------------------------------------------
 def render_insights_page() -> None:
-    """Two-by-two split view with staged KPI reveals and streaming market insights."""
     st.markdown(
         """
         <div class="ap-header">
@@ -971,7 +901,6 @@ def render_insights_page() -> None:
     est_df = el_df[el_df["elasticity_status"] == "estimated"].copy()
     insuff_df = el_df[el_df["elasticity_status"] == "insufficient_data"].copy()
 
-    # Staged top 4 Insights KPI cards (shimmer -> one-by-one reveal)
     ins_kpis = [
         {"label": "Peak Month (2010)", "value_text": f"£{seas['peak_full_month_2010_rev']:,.0f}", "numeric_value": float(seas["peak_full_month_2010_rev"]), "prefix": "£", "decimals": 0, "subtitle": f"{seas['peak_full_month_2010']} 2010 · Q4 peak", "tone": "default", "highlight": False},
         {"label": "Peak Month (2011)", "value_text": f"£{seas['peak_full_month_2011_rev']:,.0f}", "numeric_value": float(seas["peak_full_month_2011_rev"]), "prefix": "£", "decimals": 0, "subtitle": f"{seas['peak_full_month_2011']} 2011 · +1.5% YoY", "tone": "green", "highlight": True},
@@ -980,7 +909,6 @@ def render_insights_page() -> None:
     ]
     render_kpi_row_animated(ins_kpis, animation_key="insights-kpis")
 
-    # Row 1: 2-Section Split — Price-Profit Heatmap | Monthly Seasonality
     r1_left, r1_right = st.columns([1.05, 1.0], gap="medium")
 
     with r1_left:
@@ -1034,7 +962,6 @@ def render_insights_page() -> None:
         )
         st.plotly_chart(build_seasonality_chart(eda_metrics["monthly_summary"], height=280), width="stretch", config={"displayModeBar": False})
 
-    # Row 2: 2-Section Split — Elasticity Bar Chart | Estimated vs Insufficient Tables
     st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
     r2_left, r2_right = st.columns([1.0, 1.15], gap="medium")
 
@@ -1088,11 +1015,7 @@ def render_insights_page() -> None:
             st.dataframe(insuff_table, width="stretch", hide_index=True, height=295)
 
 
-# ---------------------------------------------------------------------------
-# Page 4 — About (Staged Cards + Streaming Problem & Disclaimer)
-# ---------------------------------------------------------------------------
 def render_about_page() -> None:
-    """Clean pure-neutral overview with streaming narratives and staged detail cards."""
     st.markdown(
         """
         <div class="ap-header">
@@ -1173,9 +1096,53 @@ def render_about_page() -> None:
     )
 
 
+def _render_missing_files_setup(missing: list[dict[str, str]]) -> None:
+    st.markdown(
+        """
+        <div class="ap-header">
+          <h1 class="ap-title">AdaptPrice — Setup Required</h1>
+          <div class="ap-subtitle-pill">
+            <span class="ap-subtitle-dot"></span>
+            Required processed data or model artifacts were not found in this environment
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.error("AdaptPrice cannot load the pricing workspace until the missing runtime files below are present.")
+    for item in missing:
+        st.markdown(f"- **`{item['path']}`** ({item['label']}) — {item['hint']}")
+
+    st.markdown(
+        f"""
+        ### Quick Setup Steps
+        1. Download **UCI Online Retail II** (`online_retail_II.xlsx`) from the
+           [UCI Machine Learning Repository]({DATASET_SOURCE_URL}) and save it to `Data/online_retail_II.xlsx`.
+        2. Generate the processed datasets from the project root:
+           ```bash
+           python src/data_cleaning.py
+           python src/feature_engineering.py
+           python src/price_elasticity.py
+           ```
+        3. *(Only if `models/` files are missing)* Train and evaluate the demand model:
+           ```bash
+           python src/train_demand_model.py
+           python src/evaluate_demand_model.py
+           ```
+        4. Restart the dashboard with `streamlit run app.py`.
+        """
+    )
+
+
 def main() -> None:
     _init_session_state()
     inject_global_styles(sidebar_collapsed=bool(st.session_state["sidebar_collapsed"]))
+
+    missing_files = get_missing_runtime_files()
+    if missing_files:
+        _render_missing_files_setup(missing_files)
+        return
+
     page = render_sidebar()
 
     if page == "Price Optimiser":

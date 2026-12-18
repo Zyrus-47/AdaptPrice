@@ -1,31 +1,4 @@
-"""AdaptPrice Phase 3: Demand Forecasting Training Pipeline.
-
-Constructs a strictly causal product-date panel (including realistic zero-sales
-trading days while excluding closed non-trading days, pre-launch dates, and
-extended stockouts/off-seasons), trains and compares three models strictly on
-approved `config.MODEL_FEATURE_COLUMNS` without peeking at the test set:
-
-  1. Baseline (Historical 14-day Rolling Average)
-  2. Random Forest Regressor
-  3. XGBoost Regressor (early stopping via internal chronological validation)
-
-Model selection is performed strictly on the internal chronological validation
-slice (`2011-07-01` -> `2011-08-31`) using WAPE, MAE, and RMSE — never R² alone
-and never touching the holdout test set (`>= 2011-09-01`). All three models are
-then fit on the full training period (`< 2011-09-01`) and evaluated once on the
-untouched chronological test period.
-
-Outputs:
-  - models/best_demand_model.joblib
-  - models/demand_preprocessor.joblib
-  - models/demand_model_metadata.json
-  - reports/phase3/panel_comparison.csv
-  - reports/phase3/model_comparison.csv
-  - reports/phase3/test_predictions.csv.gz
-
-Usage:
-    python src/train_demand_model.py
-"""
+"""Demand forecasting training and chronological model selection."""
 
 from __future__ import annotations
 
@@ -49,11 +22,7 @@ if str(PROJECT_ROOT) not in sys.path:
 import config
 
 
-# ---------------------------------------------------------------------------
-# 1. Evaluation Metrics Helper
-# ---------------------------------------------------------------------------
 def compute_regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
-    """Compute MAE, RMSE, WAPE (%), R², and Forecast Bias metrics."""
     y_true = np.asarray(y_true, dtype=float)
     y_pred = np.clip(np.asarray(y_pred, dtype=float), 0.0, None)
 
@@ -75,36 +44,16 @@ def compute_regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[s
     }
 
 
-# ---------------------------------------------------------------------------
-# 2. Causal Complete Product-Date Panel (Handling Zero-Sales Days Properly)
-# ---------------------------------------------------------------------------
 def build_causal_complete_panel(
     active_df: pd.DataFrame,
     trailing_k: int = config.ZERO_FILL_TRAILING_TRADING_DAYS,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Expand active-sales-day data into a causal product-date panel with zero-sales days.
-
-    Why NOT a naive Cartesian product of all SKUs x all calendar days?
-    1. Non-trading days (135 closed Saturdays/holidays) have zero store-wide
-       activity and must not be treated as zero product demand.
-    2. Pre-launch and discontinued dates should not generate false zeros.
-    3. Long gaps without sales likely reflect stockouts or off-season periods.
-
-    Causal active-carry rule (ZERO future leakage):
-    - Only store trading days (dates with >= 1 store-wide sale) are considered.
-    - After any positive sale of SKU `i` on trading day index `t_idx`, up to `K`
-      subsequent trading days without a sale are included as `daily_quantity = 0`.
-    - Standing shelf price (`avg_price`) on zero-sales days is strictly
-      forward-filled from the most recent prior active day (never future prices).
-    - All lag, rolling, expanding, and simulated features are recomputed strictly
-      from past observations (`closed="left"` / `shift(1)`).
-    """
+    """Insert up to K trailing zero-sales trading days after each active sale."""
     df = active_df.sort_values(["stock_code", "date"]).reset_index(drop=True)
     trading_dates = np.sort(df["date"].unique())
     n_trading = len(trading_dates)
     date_to_idx = pd.Series(np.arange(n_trading), index=trading_dates)
 
-    # Identify how many trailing zero-sales trading days to append after each active sale
     t_idx = df["date"].map(date_to_idx).to_numpy(dtype=np.int32)
     next_t_idx = (
         pd.Series(t_idx)
@@ -116,7 +65,6 @@ def build_causal_complete_panel(
     gap_trading_days = next_t_idx - t_idx - 1
     fill_counts = np.minimum(np.maximum(gap_trading_days, 0), trailing_k)
 
-    # Vectorized creation of zero-sales trading-day rows
     pos_mask = fill_counts > 0
     src_skus = df.loc[pos_mask, "stock_code"].to_numpy()
     src_t_idx = t_idx[pos_mask]
@@ -125,7 +73,6 @@ def build_causal_complete_panel(
     rep_skus = np.repeat(src_skus, src_counts)
     rep_base_idx = np.repeat(src_t_idx, src_counts)
 
-    # Intra-group offsets 1..fill_count for each expanded gap
     total_zeros = len(rep_skus)
     group_starts = np.cumsum(src_counts) - src_counts
     offsets = np.arange(total_zeros) - np.repeat(group_starts, src_counts) + 1
@@ -172,9 +119,6 @@ def build_causal_complete_panel(
     panel = pd.concat([active_base, zero_df], ignore_index=True)
     panel = panel.sort_values(["stock_code", "date"]).reset_index(drop=True)
 
-    # ------------------------------------------------------------------
-    # Recompute all leak-free features consistently on the complete panel
-    # ------------------------------------------------------------------
     dt = panel["date"]
     panel["day_of_week"] = dt.dt.dayofweek.astype(int)
     panel["day_of_month"] = dt.dt.day.astype(int)
@@ -186,21 +130,10 @@ def build_causal_complete_panel(
 
     grouped = panel.groupby("stock_code", sort=False)
 
-    # Standing shelf price on zero-sales days = strictly forward-filled last observed price
     obs_price = panel["avg_price"].copy()
     panel["avg_price"] = grouped["avg_price"].ffill().round(4)
     panel["prev_avg_price"] = grouped["avg_price"].shift(1).round(4)
 
-    # Expanding historical median of observed active selling prices strictly before date t
-    # (computed on active days via Phase 2 `hist_median_price` & forward-filled to zero-sales days!)
-    active_hist_med = df[["stock_code", "date", "hist_median_price"]].copy()
-    panel = panel.merge(active_hist_med, on=["stock_code", "date"], how="left")
-    # For zero-sales days right after an active day `t-1`, the past observed median
-    # includes `t-1`'s observed price. Compute cleanly via expanding median of shifted active prices:
-    # Actually: shift(1) of observed active prices (NaN on zero-sales days) ignored by expanding().median()!
-    shifted_obs_price = panel.groupby("stock_code", sort=False)["median_price"].shift(1)
-    # Wait: use shifted `obs_price` (NaN on zero-sales days, real avg_price on active days)
-    # Expanding median ignores NaNs and includes ONLY strictly past active-day prices!
     panel["_obs_price_prior"] = obs_price.groupby(panel["stock_code"], sort=False).shift(1)
     panel["hist_median_price"] = (
         panel.groupby("stock_code", sort=False)["_obs_price_prior"]
@@ -211,9 +144,7 @@ def build_causal_complete_panel(
     )
     panel.drop(columns=["_obs_price_prior"], inplace=True)
 
-    # Anchor `price_change_pct` to strictly past `hist_median_price` on the complete panel
-    # (rather than `prev_avg_price`, which would equal `avg_price` on 100% of forward-filled
-    # zero-sales days and leak active-vs-zero day status to unconstrained tree models).
+    # Anchor to past median so forward-filled zero-sales days do not leak via price_change_pct == 0
     panel["price_change_pct"] = np.where(
         panel["hist_median_price"].notna() & (panel["hist_median_price"] > 0),
         ((panel["avg_price"] - panel["hist_median_price"]) / panel["hist_median_price"]) * 100.0,
@@ -221,11 +152,9 @@ def build_causal_complete_panel(
     )
     panel["price_change_pct"] = panel["price_change_pct"].round(4)
 
-    # Strictly past demand lags & calendar-time rolling windows
     grouped = panel.groupby("stock_code", sort=False)
     panel["sales_lag_1"] = grouped["daily_quantity"].shift(1)
 
-    # Exact calendar days since the previous POSITIVE sale strictly before `date`
     last_pos_date = panel["date"].where(~panel["is_zero_sales_day"])
     last_pos_prior = last_pos_date.groupby(panel["stock_code"], sort=False).ffill().groupby(panel["stock_code"], sort=False).shift(1)
     panel["days_since_prev_sale"] = (panel["date"] - last_pos_prior).dt.days
@@ -247,7 +176,6 @@ def build_causal_complete_panel(
         panel[f"prev_{window}d_sales"] = np.round(roll_sum_clean, 4)
         panel[f"rolling_avg_{window}d"] = np.round(roll_sum_clean / denom, 4)
 
-    # Strictly past expanding product historical features
     past_panel_days = grouped.cumcount()
     has_history = past_panel_days > 0
 
@@ -266,7 +194,6 @@ def build_causal_complete_panel(
         np.where(elapsed_days > 0, cum_active_prior / np.where(elapsed_days > 0, elapsed_days, 1), np.nan), 4
     )
 
-    # Simulated business variables on zero-sales days (reproducible, zero leakage)
     panel["sim_unit_cost"] = panel.groupby("stock_code", sort=False)["sim_unit_cost"].ffill()
     panel["sim_assumed_margin"] = panel.groupby("stock_code", sort=False)["sim_assumed_margin"].ffill()
 
@@ -302,11 +229,9 @@ def build_causal_complete_panel(
     panel.loc[zero_mask, "sim_competitor_price"] = np.round(np.maximum(0.01, ref_price_zero * comp_ratio), 4)
     panel["sim_price_vs_competitor_ratio"] = np.round(panel["avg_price"] / panel["sim_competitor_price"], 4)
 
-    # Chronological train/test split
     cutoff = pd.Timestamp(config.TRAIN_TEST_SPLIT_DATE)
     panel["dataset_split"] = np.where(panel["date"] < cutoff, "train", "test")
 
-    # Build comparison table: Active-Sales-Day Dataset vs Causal Complete Panel
     comparison_df = pd.DataFrame(
         [
             {
@@ -337,11 +262,7 @@ def build_causal_complete_panel(
     return panel, comparison_df
 
 
-# ---------------------------------------------------------------------------
-# 3. Baseline Model & Preprocessor
-# ---------------------------------------------------------------------------
 def predict_baseline(df: pd.DataFrame, train_global_mean: float) -> np.ndarray:
-    """Model 1 (Baseline): Strictly past 14-day rolling average with safe fallbacks."""
     preds = np.where(
         df["rolling_avg_14d"].notna(),
         df["rolling_avg_14d"].to_numpy(dtype=float),
@@ -355,7 +276,6 @@ def predict_baseline(df: pd.DataFrame, train_global_mean: float) -> np.ndarray:
 
 
 def build_preprocessor() -> Pipeline:
-    """Create reusable scikit-learn preprocessing pipeline (fit strictly on train)."""
     return Pipeline(
         steps=[
             ("imputer", SimpleImputer(strategy="median")),
@@ -363,11 +283,7 @@ def build_preprocessor() -> Pipeline:
     )
 
 
-# ---------------------------------------------------------------------------
-# 4. Main Training & Model Selection Pipeline
-# ---------------------------------------------------------------------------
 def train_and_select_models() -> dict[str, object]:
-    """Run full Phase 3 training, internal validation selection, and holdout test evaluation."""
     t0 = time.time()
     config.MODELS_DIR.mkdir(parents=True, exist_ok=True)
     config.PHASE3_REPORT_DIR.mkdir(parents=True, exist_ok=True)
@@ -390,13 +306,11 @@ def train_and_select_models() -> dict[str, object]:
     feature_cols = list(config.MODEL_FEATURE_COLUMNS)
     target_col = config.TARGET_COLUMN
 
-    # Strict chronological train/test separation (test is NEVER used for tuning/selection)
     train_df = panel_df[panel_df["dataset_split"] == "train"].copy()
     test_df = panel_df[panel_df["dataset_split"] == "test"].copy()
 
     assert train_df["date"].max() < test_df["date"].min(), "Chronological leakage between train and test!"
 
-    # Internal chronological validation split strictly inside train
     val_cutoff = pd.Timestamp(config.TRAIN_VAL_SPLIT_DATE)
     train_core_df = train_df[train_df["date"] < val_cutoff].copy()
     val_df = train_df[train_df["date"] >= val_cutoff].copy()
@@ -410,9 +324,6 @@ def train_and_select_models() -> dict[str, object]:
         f"  - Untouched test (>= {config.TRAIN_TEST_SPLIT_DATE}): {len(test_df):,} rows ({100*len(test_df)/len(panel_df):.1f}%)"
     )
 
-    # ------------------------------------------------------------------
-    # Stage A: Internal Validation Comparison (Model Selection WITHOUT test!)
-    # ------------------------------------------------------------------
     print("\n[AdaptPrice Phase 3] Stage A: Internal validation (test untouched)...")
     val_preprocessor = build_preprocessor()
     X_core = val_preprocessor.fit_transform(train_core_df[feature_cols]).astype(np.float32)
@@ -420,13 +331,11 @@ def train_and_select_models() -> dict[str, object]:
     X_val = val_preprocessor.transform(val_df[feature_cols]).astype(np.float32)
     y_val = val_df[target_col].to_numpy(dtype=np.float32)
 
-    # Baseline on internal val
     core_mean = float(y_core.mean())
     val_pred_base = predict_baseline(val_df, core_mean)
     val_metrics_base = compute_regression_metrics(y_val, val_pred_base)
     print(f"  [Val] Baseline      -> MAE={val_metrics_base['mae']:.3f}, RMSE={val_metrics_base['rmse']:.3f}, WAPE={val_metrics_base['wape_pct']:.2f}%, R2={val_metrics_base['r2']:.4f}")
 
-    # Random Forest on internal val
     rf_params = dict(
         n_estimators=80,
         max_depth=14,
@@ -442,11 +351,7 @@ def train_and_select_models() -> dict[str, object]:
     val_metrics_rf = compute_regression_metrics(y_val, val_pred_rf)
     print(f"  [Val] Random Forest -> MAE={val_metrics_rf['mae']:.3f}, RMSE={val_metrics_rf['rmse']:.3f}, WAPE={val_metrics_rf['wape_pct']:.2f}%, R2={val_metrics_rf['r2']:.4f}")
 
-    # XGBoost on internal val with early stopping (strictly on internal val, NEVER test!)
-    # Enforce economic non-increasing monotonicity (-1) on candidate-price features
-    # (`avg_price`, `price_change_pct`, `sim_price_vs_competitor_ratio`) so higher
-    # candidate prices never produce spurious upward demand jumps and cannot exploit
-    # `price_change_pct > 0` as a zero-sales-day shortcut.
+    # Enforce non-increasing demand wrt price-related features
     price_monotone_cols = {
         config.CANDIDATE_PRICE_COLUMN,
         *config.PRICE_DEPENDENT_DERIVED_COLUMNS,
@@ -475,8 +380,6 @@ def train_and_select_models() -> dict[str, object]:
     val_metrics_xgb = compute_regression_metrics(y_val, val_pred_xgb)
     print(f"  [Val] XGBoost ({best_xgb_trees} trees) -> MAE={val_metrics_xgb['mae']:.3f}, RMSE={val_metrics_xgb['rmse']:.3f}, WAPE={val_metrics_xgb['wape_pct']:.2f}%, R2={val_metrics_xgb['r2']:.4f}")
 
-    # Select winning trainable ML model strictly on internal validation using
-    # composite rank across WAPE, MAE, and RMSE (never R² alone, never test set)
     val_results = {
         "Baseline (14d Rolling Avg)": val_metrics_base,
         "Random Forest": val_metrics_rf,
@@ -493,9 +396,6 @@ def train_and_select_models() -> dict[str, object]:
     selected_model_name = str(ml_val_scores["composite_rank"].idxmin())
     print(f"\n[AdaptPrice Phase 3] Selected best model (strictly via internal validation WAPE/MAE/RMSE): {selected_model_name}")
 
-    # ------------------------------------------------------------------
-    # Stage B: Fit Final Models on Full Train (< 2011-09-01) & Evaluate ONCE on Test
-    # ------------------------------------------------------------------
     print("\n[AdaptPrice Phase 3] Stage B: Fitting final models on full train & evaluating on untouched test...")
     final_preprocessor = build_preprocessor()
     X_train = final_preprocessor.fit_transform(train_df[feature_cols]).astype(np.float32)
@@ -531,7 +431,6 @@ def train_and_select_models() -> dict[str, object]:
     print("\n[AdaptPrice Phase 3] Model Comparison (Holdout Test Set):")
     print(comparison_df[comparison_df["split"] == "test"].to_string(index=False))
 
-    # Save best model artifact + preprocessor + metadata
     trained_models = {
         "Random Forest": rf_final,
         "XGBoost": xgb_final,
@@ -540,7 +439,6 @@ def train_and_select_models() -> dict[str, object]:
     joblib.dump(best_model, config.BEST_DEMAND_MODEL_PATH, compress=3)
     joblib.dump(final_preprocessor, config.DEMAND_PREPROCESSOR_PATH, compress=3)
 
-    # Save test predictions + key test features for standalone evaluation & SHAP script
     test_eval_df = test_df[
         ["stock_code", "date", "daily_quantity", "is_zero_sales_day", "has_wholesale_order"]
         + feature_cols
@@ -554,7 +452,6 @@ def train_and_select_models() -> dict[str, object]:
     test_pred_path = config.PHASE3_REPORT_DIR / "test_predictions.csv.gz"
     test_eval_df.to_csv(test_pred_path, index=False, compression="gzip")
 
-    # Save top-100 high-demand SKU list strictly from training volume (no test leakage!)
     top100_train_skus = (
         train_df.groupby("stock_code")["daily_quantity"]
         .sum()

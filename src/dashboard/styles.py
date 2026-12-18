@@ -1,23 +1,4 @@
-"""Custom pure-neutral dark styling, staged card loaders & streaming UI components.
-
-Inspired directly by E:\\TBOTicketMVP (OpsDesk):
-  - Pure neutral carbon dark palette (zero blue tint):
-      bgPrimary:   #0D0D0D | bgSurface: #171717 | bgElevated: #212121
-      borders:     #2A2A2A / #3D3D3D
-      textPrimary: #ECECEC | textSecondary: #9B9B9B | textMuted: #6E6E6E
-  - Muted semantic status accents:
-      success: #7DB38A (#141F17 / #223627)
-      warn:    #D4A65A (#211C13 / #392F1E)
-      danger:  #E07A7A (#221515 / #3B2323)
-  - Motion & streaming UX:
-      * KPI cards show pulsing shimmer skeleton loaders first, then reveal figures
-        one by one with smooth count-up transitions.
-      * Metric/diagnostic cards run staggered shimmer-loading sweeps before
-        revealing values cleanly.
-      * Text/narrative cards stream word-by-word with pulsing dot & blinking cursor.
-      * Collapsible sidebar shrinks cleanly into a 68px navigable icon rail instead
-        of disappearing completely.
-"""
+"""Dark theme styling and UI components."""
 
 from __future__ import annotations
 
@@ -55,7 +36,6 @@ COLORS = {
 
 
 def inject_global_styles(sidebar_collapsed: bool = False) -> None:
-    """Inject TBOTicketMVP-inspired pure neutral dark CSS + collapsible icon-rail styling."""
     sb_width = "70px" if sidebar_collapsed else "252px"
     sb_pad = "0.65rem 0.45rem" if sidebar_collapsed else "0.9rem 0.85rem"
 
@@ -104,14 +84,12 @@ def inject_global_styles(sidebar_collapsed: bool = False) -> None:
             border-bottom: 1px solid #1E1E1E;
         }}
 
-        /* Replace native full-hide sidebar header & chevron with our persistent icon-rail toggle */
         [data-testid="stSidebarHeader"],
         [data-testid="stSidebarCollapseButton"],
         [data-testid="collapsedControl"] {{
             display: none !important;
         }}
 
-        /* Collapsible Sidebar / Icon Rail */
         section[data-testid="stSidebar"] {{
             background-color: #111111;
             border-right: 1px solid var(--border-subtle);
@@ -134,7 +112,6 @@ def inject_global_styles(sidebar_collapsed: bool = False) -> None:
             padding: 0 !important;
         }}
 
-        /* Sidebar radio styled like TBOTicketMVP sleek nav items */
         section[data-testid="stSidebar"] div[role="radiogroup"] {{
             gap: 4px;
         }}
@@ -164,7 +141,6 @@ def inject_global_styles(sidebar_collapsed: bool = False) -> None:
             color: var(--text-primary);
         }}
 
-        /* Full-width multi-pane workspace */
         .block-container {{
             padding-top: 1.1rem;
             padding-bottom: 2rem;
@@ -173,13 +149,11 @@ def inject_global_styles(sidebar_collapsed: bool = False) -> None:
             max-width: 1620px;
         }}
 
-        /* Pure neutral scrollbars */
         ::-webkit-scrollbar {{ width: 6px; height: 6px; }}
         ::-webkit-scrollbar-track {{ background: var(--bg-primary); }}
         ::-webkit-scrollbar-thumb {{ background: var(--border-subtle); border-radius: 3px; }}
         ::-webkit-scrollbar-thumb:hover {{ background: var(--border-strong); }}
 
-        /* Brand mark */
         .ap-brand {{
             display: flex;
             align-items: center;
@@ -207,7 +181,6 @@ def inject_global_styles(sidebar_collapsed: bool = False) -> None:
             text-transform: uppercase;
         }}
 
-        /* Header */
         .ap-header {{
             margin-bottom: 0.65rem;
             animation: apFadeIn 0.25s var(--ease-standard);
@@ -240,7 +213,6 @@ def inject_global_styles(sidebar_collapsed: bool = False) -> None:
             animation: agentPulse 1.5s var(--ease-standard) infinite;
         }}
 
-        /* Card with automatic brief shimmer loading sweep + staggered reveal */
         .ap-card {{
             position: relative;
             overflow: hidden;
@@ -273,7 +245,6 @@ def inject_global_styles(sidebar_collapsed: bool = False) -> None:
             border: 1px solid var(--status-success-border);
         }}
 
-        /* Staggered card figure reveal (calm skeleton pause -> smooth fade-in) */
         .ap-reveal {{
             opacity: 0;
             animation: apFigurePop 0.6s var(--ease-standard) forwards;
@@ -415,7 +386,6 @@ def inject_global_styles(sidebar_collapsed: bool = False) -> None:
         .ap-compare-key {{ color: var(--text-secondary); }}
         .ap-compare-val {{ font-weight: 600; color: var(--text-primary); }}
 
-        /* Pipeline diagram */
         .ap-pipeline {{
             display: flex;
             flex-wrap: wrap;
@@ -460,7 +430,6 @@ def inject_global_styles(sidebar_collapsed: bool = False) -> None:
             margin-top: 0.6rem;
         }}
 
-        /* Crisp TBOTicketMVP buttons */
         div.stButton > button {{
             background-color: var(--bg-elevated);
             color: var(--text-primary);
@@ -491,7 +460,6 @@ def inject_global_styles(sidebar_collapsed: bool = False) -> None:
             color: #0D0D0D;
         }}
 
-        /* Sidebar compact icon-rail button styling */
         section[data-testid="stSidebar"] div.stButton > button {{
             min-height: 34px;
             padding: {"0.35rem 0" if sidebar_collapsed else "0.35rem 0.55rem"};
@@ -528,7 +496,6 @@ def render_kpi_row_animated(
     cards: list[dict[str, object]],
     animation_key: str,
 ) -> None:
-    """Render 4 KPI cards with shimmer skeleton loading first, then sequential one-by-one reveal."""
     cards_html = []
     for idx, c in enumerate(cards):
         tone = c.get("tone", "default")
@@ -760,11 +727,6 @@ def render_staged_kv_card(
     accent: bool = False,
     height: int = 168,
 ) -> None:
-    """Render a card with brief shimmer loading followed by one-by-one row figure reveals.
-
-    Each row tuple is `(label, formatted_value, value_tone)` where `value_tone` is
-    `'default' | 'green' | 'red' | 'amber'`.
-    """
     rows_json = json.dumps(rows)
     safe_title = html.escape(title)
     safe_badge = html.escape(badge)
@@ -904,7 +866,6 @@ def render_streaming_pricing_brief(
     stream_key: str,
     height: int = 320,
 ) -> None:
-    """Render TBOTicketMVP-inspired staged thinking + calm word-by-word streaming card."""
     stages_json = json.dumps(stages)
     narrative_json = json.dumps(narrative)
     bullets_json = json.dumps(bullets)
@@ -1141,7 +1102,6 @@ def render_streaming_text_card(
     tone: str = "neutral",
     height: int = 128,
 ) -> None:
-    """Compact streaming text card with calm shimmer loading and word-by-word reveal."""
     text_json = json.dumps(text)
     safe_label = html.escape(label)
     safe_key = html.escape(stream_key)
@@ -1257,7 +1217,6 @@ def render_inventory_meter(
     expected_units_sold: float,
     predicted_demand: float,
 ) -> None:
-    """Render inventory meter with brief loading shimmer + animated progress bar reveal."""
     inv = max(0.0, float(available_inventory))
     sold = max(0.0, float(expected_units_sold))
     demand = max(0.0, float(predicted_demand))
@@ -1306,7 +1265,6 @@ def render_inventory_meter(
 
 
 def render_pipeline_diagram() -> None:
-    """Render staggered horizontal AdaptPrice ML pipeline diagram for the About page."""
     st.markdown(
         """
         <div class="ap-pipeline">

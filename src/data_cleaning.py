@@ -1,14 +1,4 @@
-"""AdaptPrice Phase 1: Reproducible Data Cleaning Pipeline.
-
-Loads both worksheets of the raw UCI Online Retail II Excel workbook,
-applies a documented step-by-step cleaning pipeline without modifying
-the source file, and writes:
-  - Data/processed/cleaned_retail_data.csv
-  - Data/processed/cleaning_summary.csv
-
-Usage:
-    python src/data_cleaning.py
-"""
+"""Data cleaning pipeline for the UCI Online Retail II workbook."""
 
 from __future__ import annotations
 
@@ -16,46 +6,33 @@ from pathlib import Path
 import pandas as pd
 
 
-# ---------------------------------------------------------------------------
-# Project paths (resolved relative to repository root so execution is portable)
-# ---------------------------------------------------------------------------
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 RAW_DATA_PATH = PROJECT_ROOT / "Data" / "online_retail_II.xlsx"
 PROCESSED_DIR = PROJECT_ROOT / "Data" / "processed"
 CLEANED_DATA_PATH = PROCESSED_DIR / "cleaned_retail_data.csv"
 CLEANING_SUMMARY_PATH = PROCESSED_DIR / "cleaning_summary.csv"
 
-# Non-merchandise operational, shipping, fee, accounting, and test stock codes
-# discovered during raw data inspection. Excluding these prevents shipping fees
-# and manual accounting entries from distorting product-level pricing analysis.
 NON_PRODUCT_STOCK_CODES = {
-    "POST",          # Postage
-    "DOT",           # Dotcom Postage
-    "C2",            # Carriage
-    "23444",         # Next Day Carriage (shipping fee)
-    "M",             # Manual accounting/price entry
-    "ADJUST",        # Staff accounting adjustment
-    "ADJUST2",       # Staff accounting adjustment
-    "BANK CHARGES",  # Bank fees
-    "AMAZONFEE",     # Amazon marketplace fee
-    "B",             # Adjust bad debt
-    "D",             # Discount line item
-    "S",             # Samples
-    "TEST001",       # Test product
-    "TEST002",       # Test product
-    "CRUK",          # Charity commission (if present)
+    "POST",
+    "DOT",
+    "C2",
+    "23444",
+    "M",
+    "ADJUST",
+    "ADJUST2",
+    "BANK CHARGES",
+    "AMAZONFEE",
+    "B",
+    "D",
+    "S",
+    "TEST001",
+    "TEST002",
+    "CRUK",
 }
 
-# Verified erroneous mega-orders that were immediately cancelled in full within
-# minutes of entry (confirmed by matching cancellation credit notes in the raw
-# dataset):
-#   - 581483: Qty 80,995 (£168,469.60) -> reversed 12 min later by C581484
-#   - 541431: Qty 74,215 (£77,183.60)  -> reversed 16 min later by C541433
-#   - 556444: Qty 60 x £649.50 (£38,970.00) -> reversed 3 min later by C556445
-#     and re-invoiced at 556446 as Qty 1 x £649.50.
+# Reversed in full within minutes by matching credit notes (C581484, C541433, C556445)
 IMMEDIATELY_CANCELLED_ERROR_INVOICES = {"581483", "541431", "556444"}
 
-# Raw-to-standard column mapping (snake_case for consistent downstream code)
 COLUMN_RENAME_MAP = {
     "Invoice": "invoice_no",
     "StockCode": "stock_code",
@@ -69,14 +46,6 @@ COLUMN_RENAME_MAP = {
 
 
 def load_raw_dataset(excel_path: Path = RAW_DATA_PATH) -> tuple[pd.DataFrame, dict[str, int]]:
-    """Read and concatenate all worksheets from the Online Retail II Excel file.
-
-    Never modifies the original Excel file.
-
-    Returns:
-        combined_df: Concatenated raw DataFrame containing all worksheets.
-        sheet_counts: Mapping of worksheet name -> raw row count.
-    """
     if not excel_path.exists():
         raise FileNotFoundError(f"Raw dataset not found at: {excel_path}")
 
@@ -96,15 +65,6 @@ def load_raw_dataset(excel_path: Path = RAW_DATA_PATH) -> tuple[pd.DataFrame, di
 def clean_retail_data(
     raw_df: pd.DataFrame,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Execute the step-by-step data cleaning pipeline.
-
-    Tracks the exact row count before/after each step and logs the reason for
-    any removed rows so every transformation is auditable.
-
-    Returns:
-        cleaned_df: Cleaned DataFrame ready for EDA and downstream modeling.
-        summary_df: Step-by-step cleaning audit table.
-    """
     df = raw_df.copy()
     initial_rows = len(df)
     summary_records: list[dict[str, object]] = []
@@ -124,7 +84,6 @@ def clean_retail_data(
             }
         )
 
-    # Record initial raw state
     record_step(
         step_number=0,
         step_name="Raw dataset loaded (both worksheets combined)",
@@ -133,16 +92,8 @@ def clean_retail_data(
         reason="Combined Year 2009-2010 and Year 2010-2011 worksheets.",
     )
 
-    # ------------------------------------------------------------------
-    # Step 1: Standardise column names (before deduplication uses raw values)
-    # ------------------------------------------------------------------
     df = df.rename(columns=COLUMN_RENAME_MAP)
 
-    # ------------------------------------------------------------------
-    # Step 2: Remove exact duplicate transactions
-    # Note: The two worksheets overlap across 2010-12-01 to 2010-12-09,
-    # producing 22,202 cross-sheet duplicates plus 12,133 within-sheet duplicates.
-    # ------------------------------------------------------------------
     before = len(df)
     df = df.drop_duplicates(keep="first").copy()
     record_step(
@@ -156,15 +107,11 @@ def clean_retail_data(
         ),
     )
 
-    # Normalise core string & datetime types cleanly for accurate filtering
     df["invoice_no"] = df["invoice_no"].astype(str).str.strip()
     df["stock_code"] = df["stock_code"].astype(str).str.strip().str.upper()
     df["country"] = df["country"].astype(str).str.strip()
     df["invoice_date"] = pd.to_datetime(df["invoice_date"], errors="coerce")
 
-    # ------------------------------------------------------------------
-    # Step 3: Remove rows with invalid/unparseable InvoiceDate (safeguard)
-    # ------------------------------------------------------------------
     before = len(df)
     df = df[df["invoice_date"].notna()].copy()
     record_step(
@@ -175,9 +122,6 @@ def clean_retail_data(
         reason="Ensures every transaction has a valid datetime timestamp.",
     )
 
-    # ------------------------------------------------------------------
-    # Step 4: Exclude cancelled invoices (Invoice numbers beginning with 'C')
-    # ------------------------------------------------------------------
     before = len(df)
     is_cancelled = df["invoice_no"].str.upper().str.startswith("C")
     df = df[~is_cancelled].copy()
@@ -189,9 +133,6 @@ def clean_retail_data(
         reason="Cancelled credit-note invoices do not represent completed sales.",
     )
 
-    # ------------------------------------------------------------------
-    # Step 5: Remove invalid, zero, or negative quantities
-    # ------------------------------------------------------------------
     before = len(df)
     df["quantity"] = pd.to_numeric(df["quantity"], errors="coerce")
     df = df[df["quantity"].notna() & (df["quantity"] > 0)].copy()
@@ -207,9 +148,6 @@ def clean_retail_data(
         ),
     )
 
-    # ------------------------------------------------------------------
-    # Step 6: Remove invalid, zero, or negative unit prices
-    # ------------------------------------------------------------------
     before = len(df)
     df["unit_price"] = pd.to_numeric(df["unit_price"], errors="coerce")
     df = df[df["unit_price"].notna() & (df["unit_price"] > 0)].copy()
@@ -224,10 +162,6 @@ def clean_retail_data(
         ),
     )
 
-    # ------------------------------------------------------------------
-    # Step 7: Exclude non-product / operational / accounting line items
-    # (Postage, Carriage, Manual entries, Bank charges, Bad debt, Test SKUs)
-    # ------------------------------------------------------------------
     before = len(df)
     is_non_product = (
         df["stock_code"].isin(NON_PRODUCT_STOCK_CODES)
@@ -246,12 +180,6 @@ def clean_retail_data(
         ),
     )
 
-    # ------------------------------------------------------------------
-    # Step 8: Handle missing product descriptions
-    # Clean whitespace; if any missing descriptions remain, attempt imputation
-    # from the most common valid description for the same stock_code, then drop
-    # any still-unresolvable rows.
-    # ------------------------------------------------------------------
     before = len(df)
     df["description"] = (
         df["description"]
@@ -262,7 +190,6 @@ def clean_retail_data(
 
     missing_desc_mask = df["description"].isna()
     if missing_desc_mask.any():
-        # Build mode description map per stock_code using valid rows only
         desc_mode = (
             df.loc[~missing_desc_mask]
             .groupby("stock_code")["description"]
@@ -285,10 +212,6 @@ def clean_retail_data(
         ),
     )
 
-    # ------------------------------------------------------------------
-    # Step 9: Outlier handling (targeted removal of verified immediately-
-    # cancelled data-entry errors; preserve legitimate wholesale orders!)
-    # ------------------------------------------------------------------
     before = len(df)
     is_verified_error = df["invoice_no"].isin(IMMEDIATELY_CANCELLED_ERROR_INVOICES)
     df = df[~is_verified_error].copy()
@@ -305,19 +228,10 @@ def clean_retail_data(
         ),
     )
 
-    # ------------------------------------------------------------------
-    # Step 10: Handle Customer ID & add derived pricing/audit columns
-    # Retain missing Customer IDs (~22.6% of valid sales) so guest checkouts
-    # are not lost from product-level demand analysis. Never fabricate IDs.
-    # ------------------------------------------------------------------
     df["customer_id"] = pd.to_numeric(df["customer_id"], errors="coerce").astype("Int64")
     df["has_customer_id"] = df["customer_id"].notna()
-
-    # Compute line-item revenue (Quantity * Unit Price)
     df["revenue"] = (df["quantity"] * df["unit_price"]).round(4)
 
-    # Flag statistical outliers using Tukey's 1.5 * IQR rule WITHOUT deleting
-    # legitimate wholesale bulk purchases or high-ticket items.
     qty_q1, qty_q3 = df["quantity"].quantile([0.25, 0.75])
     qty_iqr_upper = qty_q3 + 1.5 * (qty_q3 - qty_q1)
     df["is_qty_outlier_iqr"] = df["quantity"] > qty_iqr_upper
@@ -326,10 +240,8 @@ def clean_retail_data(
     price_iqr_upper = price_q3 + 1.5 * (price_q3 - price_q1)
     df["is_price_outlier_iqr"] = df["unit_price"] > price_iqr_upper
 
-    # Sort chronologically for clean, deterministic output
     df = df.sort_values(["invoice_date", "invoice_no", "stock_code"]).reset_index(drop=True)
 
-    # Order columns cleanly
     final_columns = [
         "invoice_no",
         "stock_code",
@@ -346,7 +258,6 @@ def clean_retail_data(
     ]
     df = df[final_columns]
 
-    # Append final retained summary row
     total_removed = initial_rows - len(df)
     summary_records.append(
         {
@@ -373,7 +284,6 @@ def run_cleaning_pipeline(
     cleaned_output_path: Path = CLEANED_DATA_PATH,
     summary_output_path: Path = CLEANING_SUMMARY_PATH,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Run the full Phase 1 cleaning pipeline and save processed CSV outputs."""
     print(f"[AdaptPrice] Loading raw Excel workbook: {raw_path}")
     raw_df, sheet_counts = load_raw_dataset(raw_path)
     for sheet_name, count in sheet_counts.items():
@@ -383,7 +293,6 @@ def run_cleaning_pipeline(
     print("\n[AdaptPrice] Running data cleaning pipeline...")
     cleaned_df, summary_df = clean_retail_data(raw_df)
 
-    # Save outputs cleanly
     cleaned_output_path.parent.mkdir(parents=True, exist_ok=True)
     summary_output_path.parent.mkdir(parents=True, exist_ok=True)
 

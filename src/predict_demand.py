@@ -1,21 +1,4 @@
-"""AdaptPrice Phase 3: Reusable Demand Prediction Pipeline.
-
-Loads the saved demand forecasting model, preprocessing pipeline, and metadata
-independently (no retraining required) and exposes candidate-price-compatible
-prediction functions ready for Phase 4 pricing optimisation.
-
-Prediction-time contract:
-  - Inputs must supply the approved feature columns defined in
-    `models/demand_model_metadata.json` (which match `config.MODEL_FEATURE_COLUMNS`).
-  - When a `candidate_price` is supplied, price-dependent features
-    (`avg_price`, `price_change_pct`, `sim_price_vs_competitor_ratio`) are
-    automatically updated from strictly past references (`prev_avg_price`,
-    `sim_competitor_price`), so alternative prices can be scored safely without
-    future-price leakage.
-
-Usage (smoke test):
-    python src/predict_demand.py
-"""
+"""Demand inference helpers supporting candidate price overrides."""
 
 from __future__ import annotations
 
@@ -39,11 +22,10 @@ def load_demand_artifacts(
     preprocessor_path: Path = config.DEMAND_PREPROCESSOR_PATH,
     metadata_path: Path = config.DEMAND_MODEL_METADATA_PATH,
 ) -> tuple[object, object, dict[str, object]]:
-    """Load saved best demand model, preprocessor, and JSON metadata independently."""
     for p in (model_path, preprocessor_path, metadata_path):
         if not p.exists():
             raise FileNotFoundError(
-                f"Required Phase 3 artifact not found: {p}. "
+                f"Required model artifact not found: {p}. "
                 "Run `python src/train_demand_model.py` first."
             )
     model = joblib.load(model_path)
@@ -57,13 +39,6 @@ def prepare_prediction_features(
     candidate_price: float | np.ndarray | Iterable[float] | None = None,
     feature_columns: list[str] | None = None,
 ) -> pd.DataFrame:
-    """Validate feature schema and dynamically update price-dependent features.
-
-    When `candidate_price` is provided, updates:
-      1. `avg_price` <- candidate_price
-      2. `price_change_pct` <- ((avg_price - prev_avg_price) / prev_avg_price) * 100
-      3. `sim_price_vs_competitor_ratio` <- avg_price / sim_competitor_price
-    """
     if isinstance(features, pd.DataFrame):
         df = features.copy()
     elif isinstance(features, pd.Series):
@@ -106,7 +81,6 @@ def prepare_prediction_features(
             np.nan,
         )
 
-    # Ensure strictly numeric ordering matching trained preprocessor
     ordered = df[cols].apply(pd.to_numeric, errors="coerce")
     return ordered
 
@@ -116,7 +90,6 @@ def predict_demand(
     candidate_price: float | np.ndarray | Iterable[float] | None = None,
     artifacts: tuple[object, object, dict[str, object]] | None = None,
 ) -> np.ndarray:
-    """Predict non-negative daily unit demand for one or more product-day rows."""
     model, preprocessor, metadata = artifacts if artifacts is not None else load_demand_artifacts()
     X_df = prepare_prediction_features(
         features,
@@ -133,7 +106,6 @@ def predict_demand_curve(
     candidate_prices: Iterable[float],
     artifacts: tuple[object, object, dict[str, object]] | None = None,
 ) -> pd.DataFrame:
-    """Evaluate predicted demand across a grid of candidate prices for one product-day."""
     prices = np.asarray(list(candidate_prices), dtype=float)
     base_row = dict(product_features) if isinstance(product_features, Mapping) else product_features.to_dict()
     grid_df = pd.DataFrame([base_row] * len(prices))
@@ -155,7 +127,6 @@ if __name__ == "__main__":
     sample_path = config.PHASE3_REPORT_DIR / "test_predictions.csv.gz"
     if sample_path.exists():
         sample_df = pd.read_csv(sample_path, dtype={"stock_code": str})
-        # Pick a liquid flagship product row from test set (e.g. 85123A)
         cand_rows = sample_df[(sample_df["stock_code"] == "85123A") & (~sample_df["is_zero_sales_day"])]
         row = cand_rows.iloc[0] if len(cand_rows) > 0 else sample_df.iloc[0]
         base_p = float(row["avg_price"])

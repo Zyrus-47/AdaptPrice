@@ -1,12 +1,4 @@
-"""AdaptPrice Phase 1: Exploratory Data Analysis & Chart Generation.
-
-Reads the cleaned dataset and cleaning summary produced by `src/data_cleaning.py`,
-computes all Phase 1 EDA metrics, saves visualisations to `reports/phase1_eda/`,
-and writes a structured JSON metrics summary and Markdown findings report.
-
-Usage:
-    python src/eda.py
-"""
+"""Exploratory data analysis and chart generation."""
 
 from __future__ import annotations
 
@@ -21,15 +13,11 @@ import matplotlib.ticker as mtick
 import seaborn as sns
 
 
-# ---------------------------------------------------------------------------
-# Project paths
-# ---------------------------------------------------------------------------
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CLEANED_DATA_PATH = PROJECT_ROOT / "Data" / "processed" / "cleaned_retail_data.csv"
 CLEANING_SUMMARY_PATH = PROJECT_ROOT / "Data" / "processed" / "cleaning_summary.csv"
 REPORT_DIR = PROJECT_ROOT / "reports" / "phase1_eda"
 
-# Clean, readable global plotting style
 sns.set_theme(style="whitegrid", context="notebook")
 plt.rcParams.update(
     {
@@ -51,7 +39,6 @@ MUTED_COLOR = "#6c757d"
 
 
 def load_cleaned_data() -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Load the cleaned sales dataset and step-by-step cleaning summary."""
     if not CLEANED_DATA_PATH.exists():
         raise FileNotFoundError(
             f"Cleaned data not found at {CLEANED_DATA_PATH}. "
@@ -68,7 +55,6 @@ def load_cleaned_data() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def build_product_name_lookup(df: pd.DataFrame) -> pd.Series:
-    """Map each stock_code to its most frequent cleaned description for clear chart labels."""
     return (
         df.groupby("stock_code")["description"]
         .agg(lambda s: s.value_counts().index[0])
@@ -76,7 +62,6 @@ def build_product_name_lookup(df: pd.DataFrame) -> pd.Series:
 
 
 def plot_cleaning_funnel(summary_df: pd.DataFrame, out_dir: Path) -> Path:
-    """Plot rows retained after each cleaning step."""
     steps = summary_df[summary_df["step_number"] <= 8].copy()
     short_labels = [
         "Raw Combined",
@@ -124,7 +109,6 @@ def plot_cleaning_funnel(summary_df: pd.DataFrame, out_dir: Path) -> Path:
 
 
 def plot_top10_products(df: pd.DataFrame, prod_names: pd.Series, out_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, Path]:
-    """Generate side-by-side charts for Top 10 products by Quantity and Revenue."""
     prod_agg = (
         df.groupby("stock_code")
         .agg(
@@ -143,7 +127,6 @@ def plot_top10_products(df: pd.DataFrame, prod_names: pd.Series, out_dir: Path) 
 
     fig, axes = plt.subplots(1, 2, figsize=(15.5, 6.2))
 
-    # Top 10 by Quantity
     ax = axes[0]
     bars0 = ax.barh(top_qty["label"], top_qty["total_quantity"], color=PRIMARY_COLOR, alpha=0.9)
     ax.invert_yaxis()
@@ -154,7 +137,6 @@ def plot_top10_products(df: pd.DataFrame, prod_names: pd.Series, out_dir: Path) 
     for bar, val in zip(bars0, top_qty["total_quantity"]):
         ax.text(val + top_qty["total_quantity"].max() * 0.015, bar.get_y() + bar.get_height() / 2, f"{int(val):,}", va="center", fontsize=8.5)
 
-    # Top 10 by Revenue
     ax = axes[1]
     bars1 = ax.barh(top_rev["label"], top_rev["total_revenue"], color=TEAL_COLOR, alpha=0.9)
     ax.invert_yaxis()
@@ -173,7 +155,6 @@ def plot_top10_products(df: pd.DataFrame, prod_names: pd.Series, out_dir: Path) 
 
 
 def plot_daily_and_monthly_trends(df: pd.DataFrame, out_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, Path]:
-    """Plot daily sales trend (with 7-day moving average) and monthly revenue/invoices."""
     daily = (
         df.set_index("invoice_date")
         .resample("D")
@@ -192,7 +173,6 @@ def plot_daily_and_monthly_trends(df: pd.DataFrame, out_dir: Path) -> tuple[pd.D
 
     fig, axes = plt.subplots(2, 1, figsize=(14, 9))
 
-    # Panel 1: Daily revenue
     ax = axes[0]
     ax.plot(daily["invoice_date"], daily["revenue"], color=PRIMARY_COLOR, alpha=0.35, linewidth=1.0, label="Daily Revenue")
     ax.plot(daily["invoice_date"], daily["rev_7d_ma"], color=ACCENT_COLOR, linewidth=2.0, label="7-Day Rolling Average")
@@ -202,11 +182,9 @@ def plot_daily_and_monthly_trends(df: pd.DataFrame, out_dir: Path) -> tuple[pd.D
     ax.set_xlabel("")
     ax.legend(frameon=True)
 
-    # Panel 2: Monthly revenue & invoice count
     ax = axes[1]
     x = np.arange(len(monthly))
     bars = ax.bar(x, monthly["revenue"], color=PRIMARY_COLOR, alpha=0.85, label="Monthly Revenue (GBP)")
-    # Highlight partial final month (Dec 2011 has only 9 days)
     bars[-1].set_color("#9ecae1")
     bars[-1].set_hatch("//")
     ax.set_xticks(x)
@@ -220,7 +198,6 @@ def plot_daily_and_monthly_trends(df: pd.DataFrame, out_dir: Path) -> tuple[pd.D
     ax2.set_ylabel("Unique Invoices", color=ACCENT_COLOR)
     ax2.grid(False)
 
-    # Combined legend
     lines1, labels1 = ax.get_legend_handles_labels()
     lines2, labels2 = ax2.get_legend_handles_labels()
     ax.legend(lines1 + lines2, labels1 + labels2, loc="upper left", frameon=True)
@@ -233,7 +210,6 @@ def plot_daily_and_monthly_trends(df: pd.DataFrame, out_dir: Path) -> tuple[pd.D
 
 
 def plot_country_revenue(df: pd.DataFrame, out_dir: Path) -> tuple[pd.DataFrame, Path]:
-    """Plot UK vs International share and Top 10 international markets by revenue."""
     country_agg = (
         df.groupby("country")
         .agg(
@@ -254,7 +230,6 @@ def plot_country_revenue(df: pd.DataFrame, out_dir: Path) -> tuple[pd.DataFrame,
 
     fig, axes = plt.subplots(1, 2, figsize=(14.5, 5.6), gridspec_kw={"width_ratios": [1, 1.8]})
 
-    # Left: UK vs International
     ax = axes[0]
     share_labels = ["United Kingdom", "International\n(42 Markets)"]
     share_vals = [uk_rev, intl_rev]
@@ -274,7 +249,6 @@ def plot_country_revenue(df: pd.DataFrame, out_dir: Path) -> tuple[pd.DataFrame,
         autotext.set_weight("bold")
     ax.set_title("Revenue Split: UK vs International")
 
-    # Right: Top 10 Non-UK Countries
     ax = axes[1]
     bars = ax.barh(top10_intl["country"], top10_intl["revenue"], color=TEAL_COLOR, alpha=0.9)
     ax.invert_yaxis()
@@ -299,7 +273,6 @@ def plot_country_revenue(df: pd.DataFrame, out_dir: Path) -> tuple[pd.DataFrame,
 
 
 def plot_price_distribution(df: pd.DataFrame, out_dir: Path) -> tuple[pd.DataFrame, Path]:
-    """Plot product-level selling price distribution (focused range + log10 full range)."""
     prod_prices = (
         df.groupby("stock_code")
         .agg(
@@ -320,7 +293,6 @@ def plot_price_distribution(df: pd.DataFrame, out_dir: Path) -> tuple[pd.DataFra
 
     fig, axes = plt.subplots(1, 2, figsize=(14, 5.2))
 
-    # Left: Focused 0-25 GBP histogram
     ax = axes[0]
     focused = prod_prices.loc[prod_prices["median_price"] <= 25, "median_price"]
     sns.histplot(focused, bins=50, kde=True, color=PRIMARY_COLOR, ax=ax)
@@ -331,7 +303,6 @@ def plot_price_distribution(df: pd.DataFrame, out_dir: Path) -> tuple[pd.DataFra
     ax.set_title(f"Product-Level Median Price (≤ £25; {100 * len(focused) / len(prod_prices):.1f}% of SKUs)")
     ax.legend()
 
-    # Right: Log10 full distribution
     ax = axes[1]
     log_p = np.log10(prod_prices["median_price"])
     sns.histplot(log_p, bins=45, kde=True, color=TEAL_COLOR, ax=ax)
@@ -354,14 +325,12 @@ def plot_price_distribution(df: pd.DataFrame, out_dir: Path) -> tuple[pd.DataFra
 
 
 def plot_quantity_distribution(df: pd.DataFrame, out_dir: Path) -> Path:
-    """Plot line-item quantity distribution (retail range + log10 full range with IQR threshold)."""
     q1, q3 = df["quantity"].quantile([0.25, 0.75])
     iqr_upper = q3 + 1.5 * (q3 - q1)
     med = df["quantity"].median()
 
     fig, axes = plt.subplots(1, 2, figsize=(14, 5.2))
 
-    # Left: Quantity <= 50
     ax = axes[0]
     focused_q = df.loc[df["quantity"] <= 50, "quantity"]
     sns.histplot(focused_q, bins=50, color=PRIMARY_COLOR, ax=ax)
@@ -373,7 +342,6 @@ def plot_quantity_distribution(df: pd.DataFrame, out_dir: Path) -> Path:
     ax.set_title(f"Quantity Distribution (1–50 Units; {100 * len(focused_q) / len(df):.1f}% of rows)")
     ax.legend()
 
-    # Right: Log10 full distribution
     ax = axes[1]
     log_q = np.log10(df["quantity"])
     sns.histplot(log_q, bins=40, color=TEAL_COLOR, ax=ax)
@@ -395,7 +363,6 @@ def plot_quantity_distribution(df: pd.DataFrame, out_dir: Path) -> Path:
 
 
 def plot_seasonality(df: pd.DataFrame, out_dir: Path) -> tuple[dict[str, object], Path]:
-    """Plot monthly (Year 1 vs Year 2), day-of-week, and hour-of-day sales seasonality."""
     tmp = df.assign(
         year=df["invoice_date"].dt.year,
         month=df["invoice_date"].dt.month,
@@ -406,7 +373,6 @@ def plot_seasonality(df: pd.DataFrame, out_dir: Path) -> tuple[dict[str, object]
     month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     dow_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
-    # Exclude partial Dec 2011 from Dec comparison or mark it explicitly
     m2010 = tmp[tmp["year"] == 2010].groupby("month")["revenue"].sum().reindex(range(1, 13))
     m2011 = tmp[tmp["year"] == 2011].groupby("month")["revenue"].sum().reindex(range(1, 13))
     dow_rev = tmp.groupby("dow")["revenue"].sum().reindex(range(7), fill_value=0)
@@ -414,7 +380,6 @@ def plot_seasonality(df: pd.DataFrame, out_dir: Path) -> tuple[dict[str, object]
 
     fig, axes = plt.subplots(1, 3, figsize=(17, 5.2))
 
-    # Panel 1: Month-of-year seasonality (2010 vs 2011)
     ax = axes[0]
     x = np.arange(12)
     w = 0.38
@@ -429,14 +394,12 @@ def plot_seasonality(df: pd.DataFrame, out_dir: Path) -> tuple[dict[str, object]
     ax.set_title("Monthly Seasonality (2010 vs 2011)")
     ax.legend(fontsize=8.5)
 
-    # Panel 2: Day of Week
     ax = axes[1]
     ax.bar(dow_names, dow_rev.values, color=TEAL_COLOR, alpha=0.9)
     ax.yaxis.set_major_formatter(mtick.FuncFormatter(lambda v, _: f"£{v / 1e6:.1f}M"))
     ax.set_ylabel("Total Revenue (GBP)")
     ax.set_title("Revenue by Day of Week")
 
-    # Panel 3: Hour of Day
     ax = axes[2]
     ax.plot(hour_rev.index, hour_rev.values, marker="o", color=PRIMARY_COLOR, linewidth=2.2)
     ax.fill_between(hour_rev.index, hour_rev.values, color=PRIMARY_COLOR, alpha=0.12)
@@ -466,8 +429,6 @@ def plot_seasonality(df: pd.DataFrame, out_dir: Path) -> tuple[dict[str, object]
 
 
 def plot_price_vs_quantity(df: pd.DataFrame, out_dir: Path) -> tuple[dict[str, object], Path]:
-    """Explore relationship between selling price and quantity sold (overall & price bands)."""
-    # Compute correlations at transaction and product-aggregated levels
     log_p = np.log10(df["unit_price"])
     log_q = np.log10(df["quantity"])
     spearman_tx = float(df["unit_price"].corr(df["quantity"], method="spearman"))
@@ -487,7 +448,6 @@ def plot_price_vs_quantity(df: pd.DataFrame, out_dir: Path) -> tuple[dict[str, o
     spearman_prod_avg = float(prod_level["median_price"].corr(prod_level["avg_order_qty"], method="spearman"))
     spearman_prod_tot = float(prod_level["median_price"].corr(prod_level["total_qty"], method="spearman"))
 
-    # Price bands
     bins = [0, 1.0, 2.0, 5.0, 10.0, 25.0, np.inf]
     band_labels = ["≤ £1", "£1–£2", "£2–£5", "£5–£10", "£10–£25", "> £25"]
     band_df = (
@@ -504,14 +464,12 @@ def plot_price_vs_quantity(df: pd.DataFrame, out_dir: Path) -> tuple[dict[str, o
 
     fig, axes = plt.subplots(1, 2, figsize=(15, 5.6))
 
-    # Left: Product-level log-log scatter with linear fit (one point per SKU)
     ax = axes[0]
     x_val = np.log10(prod_level["median_price"])
     y_val = np.log10(prod_level["avg_order_qty"])
     hb = ax.hexbin(x_val, y_val, gridsize=38, cmap="Blues", mincnt=1, bins="log")
     fig.colorbar(hb, ax=ax, label="log10(Product Count)")
 
-    # Fit OLS slope in log-log space (cross-sectional elasticity illustration)
     valid_mask = np.isfinite(x_val) & np.isfinite(y_val)
     slope, intercept = np.polyfit(x_val[valid_mask], y_val[valid_mask], 1)
     x_line = np.linspace(x_val[valid_mask].quantile(0.01), x_val[valid_mask].quantile(0.99), 100)
@@ -534,7 +492,6 @@ def plot_price_vs_quantity(df: pd.DataFrame, out_dir: Path) -> tuple[dict[str, o
     ax.set_title("Product Price vs Average Quantity Sold (All SKUs)")
     ax.legend(loc="upper right", frameon=True)
 
-    # Right: Mean & Median Quantity by Price Band
     ax = axes[1]
     x_b = np.arange(len(band_df))
     bars = ax.bar(x_b, band_df["mean_qty"], color=PRIMARY_COLOR, alpha=0.88, label="Mean Quantity / Line")
@@ -554,7 +511,6 @@ def plot_price_vs_quantity(df: pd.DataFrame, out_dir: Path) -> tuple[dict[str, o
     fig.savefig(out_path, bbox_inches="tight")
     plt.close(fig)
 
-    # Dynamic pricing readiness check: how many SKUs have observed historical price variation?
     multi_price_skus = int((prod_level["n_distinct_prices"] >= 2).sum())
     rich_price_skus = int(((prod_level["n_distinct_prices"] >= 3) & (prod_level["n_tx"] >= 50)).sum())
 
@@ -573,7 +529,6 @@ def plot_price_vs_quantity(df: pd.DataFrame, out_dir: Path) -> tuple[dict[str, o
 
 
 def write_findings_markdown(metrics: dict[str, object], summary_df: pd.DataFrame, out_path: Path) -> None:
-    """Write a clear, structured Phase 1 EDA findings report to reports/phase1_eda/."""
     lines = [
         "# AdaptPrice — Phase 1: Data Cleaning & Exploratory Data Analysis Findings",
         "",
@@ -673,7 +628,6 @@ def write_findings_markdown(metrics: dict[str, object], summary_df: pd.DataFrame
 
 
 def run_eda() -> dict[str, object]:
-    """Execute all Phase 1 EDA computations and save charts and summary artifacts."""
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     df, summary_df = load_cleaned_data()
     prod_names = build_product_name_lookup(df)

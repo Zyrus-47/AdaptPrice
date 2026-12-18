@@ -1,16 +1,3 @@
-"""AdaptPrice Phase 6: End-to-End Integration, Reconciliation & Reproducibility Tests.
-
-Validates the full system across Phases 1–5 without retraining models or
-mutating any existing datasets:
-  1. Data pipeline schema, anti-leakage & exact unit/revenue reconciliation
-  2. Saved XGBoost model parity against stored holdout test predictions
-  3. Broader multi-SKU pricing optimiser invariants (guardrails, monotonicity,
-     exact formula consistency, inventory caps, profit optimality)
-  4. All 8 scenario simulations + deterministic reproducibility & immutability
-  5. Dashboard state preservation across navigation & cached artifact reuse
-  6. Relative-path portability (no hardcoded absolute Windows paths in src/ or app.py)
-"""
-
 from __future__ import annotations
 
 import copy
@@ -38,14 +25,11 @@ from src.train_demand_model import compute_regression_metrics
 
 
 class TestEndToEndAdaptPrice(unittest.TestCase):
-    """Project-wide integration and reproducibility checks."""
-
     @classmethod
     def setUpClass(cls) -> None:
         cls.features_df, cls.elasticity_df, cls.trading_dates, cls.artifacts = load_pricing_context()
 
     def test_01_data_pipeline_reconciliation_and_chronology(self) -> None:
-        """Cleaned transactions, product-day aggregation, and Phase 3 panel reconcile exactly."""
         cleaned = pd.read_csv(
             config.CLEANED_DATA_PATH,
             usecols=["invoice_no", "stock_code", "quantity", "unit_price", "revenue", "description"],
@@ -53,31 +37,25 @@ class TestEndToEndAdaptPrice(unittest.TestCase):
         )
         panel_comp = pd.read_csv(config.PANEL_COMPARISON_PATH)
 
-        # Raw Excel untouched
         self.assertEqual(config.RAW_DATA_PATH.stat().st_size, 45622278)
 
-        # Cleaned invariants
         self.assertFalse(cleaned["invoice_no"].str.upper().str.startswith("C").any())
         self.assertTrue((cleaned["quantity"] > 0).all())
         self.assertTrue((cleaned["unit_price"] > 0).all())
         self.assertTrue(cleaned["description"].notna().all())
 
-        # Exact unit & revenue reconciliation across Phases 1, 2, 3
         self.assertEqual(int(cleaned["quantity"].sum()), int(self.features_df["daily_quantity"].sum()))
         self.assertEqual(int(cleaned["quantity"].sum()), int(panel_comp.iloc[-1]["total_units"]))
         self.assertAlmostEqual(float(cleaned["revenue"].sum()), float(self.features_df["daily_revenue"].sum()), places=1)
 
-        # Zero duplicate (stock_code, date) keys & strict chronological split
         self.assertEqual(int(self.features_df.duplicated(subset=["stock_code", "date"]).sum()), 0)
         train_max = self.features_df.loc[self.features_df["dataset_split"] == "train", "date"].max()
         test_min = self.features_df.loc[self.features_df["dataset_split"] == "test", "date"].min()
         self.assertLess(train_max, test_min)
 
-        # Simulated columns strictly prefixed with `sim_`
         self.assertTrue(all(c.startswith("sim_") for c in config.SIMULATED_BUSINESS_COLUMNS))
 
     def test_02_saved_model_parity_with_stored_holdout_predictions(self) -> None:
-        """Loaded XGBoost model reproduces stored holdout predictions accurately without retraining."""
         model, preprocessor, metadata = self.artifacts
         test_df = pd.read_csv(
             config.PHASE3_REPORT_DIR / "test_predictions.csv.gz",
@@ -89,7 +67,6 @@ class TestEndToEndAdaptPrice(unittest.TestCase):
         max_diff = float(np.max(np.abs(live_preds - test_df["pred_best"].to_numpy())))
         self.assertLess(max_diff, 1e-3, f"Saved model drifted from stored predictions: {max_diff}")
 
-        # Verify model comparison CSV matches expected XGBoost holdout benchmark
         comp = pd.read_csv(config.MODEL_COMPARISON_PATH)
         xgb_row = comp[(comp["split"] == "test") & (comp["model"] == "XGBoost")].iloc[0]
         base_row = comp[(comp["split"] == "test") & (comp["model"] == "Baseline (14d Rolling Avg)")].iloc[0]
@@ -99,7 +76,6 @@ class TestEndToEndAdaptPrice(unittest.TestCase):
         self.assertGreater(xgb_row["r2"], base_row["r2"])
 
     def test_03_broader_30_sku_pricing_optimizer_invariants(self) -> None:
-        """Verify guardrails, monotonicity, exact formulas (1e-3), and optimality across 30 diverse SKUs."""
         top_rev_skus = self.elasticity_df.nlargest(15, "total_revenue")["stock_code"].tolist()
         insuff_skus = self.elasticity_df[self.elasticity_df["elasticity_status"] == "insufficient_data"].nlargest(8, "total_revenue")["stock_code"].tolist()
         inelastic_skus = self.elasticity_df[
@@ -119,7 +95,6 @@ class TestEndToEndAdaptPrice(unittest.TestCase):
             self.assertTrue((np.diff(cdf["predicted_demand"].to_numpy()) <= config.MONOTONICITY_TOLERANCE).all())
             self.assertTrue((cdf["expected_units_sold"] <= s["sim_available_inventory"] + 1e-6).all())
 
-            # Exact formula precision after rounding fix
             exp_rev = cdf["candidate_price"] * cdf["expected_units_sold"]
             exp_prof = (cdf["candidate_price"] - s["sim_unit_cost"]) * cdf["expected_units_sold"]
             self.assertTrue(np.allclose(cdf["expected_revenue"], exp_rev, atol=1e-3), f"Revenue formula mismatch for {sku}")
@@ -129,7 +104,6 @@ class TestEndToEndAdaptPrice(unittest.TestCase):
                 self.assertAlmostEqual(s["recommended_expected_profit"], float(cdf["expected_profit"].max()), places=3)
 
     def test_04_all_eight_scenarios_reproducible_and_non_mutating(self) -> None:
-        """All 8 required business scenarios are deterministic and leave input data untouched."""
         snap = build_product_snapshot("85123A", self.features_df, self.trading_dates, self.elasticity_df)
         backup = copy.deepcopy(snap)
         c0, i0 = float(snap["sim_unit_cost"]), float(snap["sim_available_inventory"])
@@ -156,7 +130,6 @@ class TestEndToEndAdaptPrice(unittest.TestCase):
         self.assertEqual(snap, backup, "Scenario simulation mutated source snapshot!")
 
     def test_05_dashboard_navigation_preserves_state_and_caches_model(self) -> None:
-        """Switching pages preserves selected SKU & market event; model cache avoids reloads."""
         m1, p1, _ = get_model_artifacts()
         m2, p2, _ = get_model_artifacts()
         self.assertIs(m1, m2, "Streamlit cache_resource did not reuse model object!")
@@ -175,7 +148,6 @@ class TestEndToEndAdaptPrice(unittest.TestCase):
         self.assertEqual(at.session_state["market_event"], "Festival Sale")
 
     def test_06_no_hardcoded_absolute_paths_in_production_code(self) -> None:
-        """All production code (`config.py`, `app.py`, `src/*.py`) uses relative Path resolution."""
         prod_files = [
             PROJECT_ROOT / "config.py",
             PROJECT_ROOT / "app.py",

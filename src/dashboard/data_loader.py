@@ -1,10 +1,4 @@
-"""Cached data loading and business calculation wrappers for the AdaptPrice dashboard.
-
-All heavy model/CSV loads are cached with Streamlit (`@st.cache_resource` and
-`@st.cache_data`) so user interactions never reload or retrain the Phase 3 model.
-All pricing, simulation, and demand calculations delegate directly to the Phase 3–4
-modules (`src/predict_demand.py`, `src/pricing_optimizer.py`, `src/pricing_simulator.py`).
-"""
+"""Cached data loaders and pricing helpers for the dashboard."""
 
 from __future__ import annotations
 
@@ -30,7 +24,6 @@ from src.pricing_optimizer import (
 from src.pricing_simulator import simulate_pricing_scenario
 from src.train_demand_model import compute_regression_metrics
 
-# Configurable market event presets (explicitly simulated scenarios, NOT new ML models)
 MARKET_EVENT_PRESETS: dict[str, dict[str, object]] = {
     "Base Case": {
         "label": "Base Case",
@@ -58,34 +51,91 @@ MARKET_EVENT_PRESETS: dict[str, dict[str, object]] = {
     },
 }
 
-# Verified GitHub repository URL from local git remote configuration
 GITHUB_REPO_URL = "https://github.com/Zyrus-47/AdaptPrice"
 DATASET_SOURCE_URL = "https://archive.ics.uci.edu/dataset/502/online+retail+ii"
 
-# Featured SKUs shown cleanly at the top of selectors (real, diverse Phase 4 sample SKUs)
+REQUIRED_RUNTIME_FILES: list[tuple[str, Path, str]] = [
+    (
+        "Product-daily feature dataset",
+        config.PRODUCT_DAILY_FEATURES_PATH,
+        "Run `python src/data_cleaning.py` then `python src/feature_engineering.py` (requires `Data/online_retail_II.xlsx`).",
+    ),
+    (
+        "Product price elasticity table",
+        config.PRICE_ELASTICITY_PATH,
+        "Run `python src/price_elasticity.py`.",
+    ),
+    (
+        "Trained XGBoost demand model",
+        config.BEST_DEMAND_MODEL_PATH,
+        "Run `python src/train_demand_model.py` or ensure `models/` artifacts are present.",
+    ),
+    (
+        "Demand preprocessing pipeline",
+        config.DEMAND_PREPROCESSOR_PATH,
+        "Run `python src/train_demand_model.py` or ensure `models/` artifacts are present.",
+    ),
+    (
+        "Model metadata schema",
+        config.DEMAND_MODEL_METADATA_PATH,
+        "Run `python src/train_demand_model.py` or ensure `models/` artifacts are present.",
+    ),
+    (
+        "Holdout test predictions",
+        config.PHASE3_REPORT_DIR / "test_predictions.csv.gz",
+        "Run `python src/train_demand_model.py`.",
+    ),
+    (
+        "Model comparison metrics",
+        config.MODEL_COMPARISON_PATH,
+        "Run `python src/train_demand_model.py`.",
+    ),
+    (
+        "Phase 3 evaluation & SHAP summary",
+        config.PHASE3_REPORT_DIR / "evaluation_summary.json",
+        "Run `python src/evaluate_demand_model.py`.",
+    ),
+    (
+        "Phase 1 EDA seasonality metrics",
+        config.PROJECT_ROOT / "reports" / "phase1_eda" / "eda_metrics.json",
+        "Run `python src/eda.py`.",
+    ),
+]
+
+
+def get_missing_runtime_files() -> list[dict[str, str]]:
+    missing: list[dict[str, str]] = []
+    for label, path, hint in REQUIRED_RUNTIME_FILES:
+        if not path.exists():
+            try:
+                rel = str(path.relative_to(config.PROJECT_ROOT)).replace("\\", "/")
+            except ValueError:
+                rel = str(path)
+            missing.append({"label": label, "path": rel, "hint": hint})
+    return missing
+
+
 FEATURED_SKUS = [
-    "85123A",  # White Hanging Heart T-Light Holder (high-volume elastic flagship)
-    "22423",   # Regency Cakestand 3 Tier (#1 revenue flagship)
-    "85099B",  # Jumbo Bag Red Retrospot (high volume)
-    "22086",   # Paper Chain Kit 50's Christmas (seasonal elastic)
-    "23084",   # Rabbit Night Light (highly elastic)
-    "48138",   # Doormat Union Flag (high-ticket elastic)
-    "37370",   # Retro Coffee Mugs Assorted (inelastic, low inventory)
-    "22501",   # Picnic Basket Wicker Large (inelastic, very low inventory)
-    "21584",   # Retrospot Small Tube Matches (insufficient OLS elasticity)
-    "22045",   # Spaceboy Gift Wrap (insufficient OLS elasticity)
+    "85123A",
+    "22423",
+    "85099B",
+    "22086",
+    "23084",
+    "48138",
+    "37370",
+    "22501",
+    "21584",
+    "22045",
 ]
 
 
 @st.cache_resource(show_spinner=False)
 def get_model_artifacts() -> tuple[object, object, dict[str, object]]:
-    """Load saved Phase 3 XGBoost model, preprocessor, and metadata once per server."""
     return load_demand_artifacts()
 
 
 @st.cache_data(show_spinner=False)
 def get_product_daily_features() -> pd.DataFrame:
-    """Load Phase 2 product-daily feature table once into cache."""
     return pd.read_csv(
         config.PRODUCT_DAILY_FEATURES_PATH,
         parse_dates=["date"],
@@ -95,40 +145,34 @@ def get_product_daily_features() -> pd.DataFrame:
 
 @st.cache_data(show_spinner=False)
 def get_trading_dates() -> np.ndarray:
-    """Return sorted unique store trading dates."""
     df = get_product_daily_features()
     return np.sort(df["date"].unique())
 
 
 @st.cache_data(show_spinner=False)
 def get_elasticity_table() -> pd.DataFrame:
-    """Load Phase 2 product-level price elasticity table."""
     return pd.read_csv(config.PRICE_ELASTICITY_PATH, dtype={"stock_code": str})
 
 
 @st.cache_data(show_spinner=False)
 def get_model_comparison_table() -> pd.DataFrame:
-    """Load Phase 3 model comparison metrics CSV."""
     return pd.read_csv(config.MODEL_COMPARISON_PATH)
 
 
 @st.cache_data(show_spinner=False)
 def get_phase3_evaluation_summary() -> dict[str, object]:
-    """Load Phase 3 evaluation & SHAP summary JSON (real precomputed values)."""
     path = config.PHASE3_REPORT_DIR / "evaluation_summary.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 @st.cache_data(show_spinner=False)
 def get_phase1_eda_metrics() -> dict[str, object]:
-    """Load Phase 1 EDA metrics JSON (monthly revenue & seasonality)."""
     path = config.PROJECT_ROOT / "reports" / "phase1_eda" / "eda_metrics.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 @st.cache_data(show_spinner=False)
 def get_holdout_predictions() -> pd.DataFrame:
-    """Load real Phase 3 holdout test predictions (Sep–Dec 2011) for Demand Forecast page."""
     path = config.PHASE3_REPORT_DIR / "test_predictions.csv.gz"
     return pd.read_csv(
         path,
@@ -140,7 +184,6 @@ def get_holdout_predictions() -> pd.DataFrame:
 
 @st.cache_data(show_spinner=False)
 def get_product_catalog() -> pd.DataFrame:
-    """Build sorted product lookup catalog joining elasticity metadata and test availability."""
     el = get_elasticity_table().copy()
     holdout_skus = set(get_holdout_predictions()["stock_code"].unique())
 
@@ -160,7 +203,6 @@ def get_product_catalog() -> pd.DataFrame:
 
 
 def get_cached_product_snapshot(stock_code: str) -> dict[str, object]:
-    """Build strictly past-only Phase-3-aligned snapshot for one product."""
     features_df = get_product_daily_features()
     elasticity_df = get_elasticity_table()
     trading_dates = get_trading_dates()
@@ -180,10 +222,6 @@ def run_product_pricing_analysis(
     override_unit_cost: float | None = None,
     override_inventory: float | None = None,
 ) -> dict[str, object]:
-    """Run optimisation + scenario simulation using the real Phase 4 engines.
-
-    Keeps all business calculations cleanly separated from Streamlit UI rendering.
-    """
     snapshot = get_cached_product_snapshot(stock_code)
     artifacts = get_model_artifacts()
     preset = MARKET_EVENT_PRESETS.get(event_name, MARKET_EVENT_PRESETS["Base Case"])
@@ -219,12 +257,6 @@ def compute_weekday_profit_heatmap(
     price_range_pct: float = config.DEFAULT_PRICE_RANGE_PCT,
     n_price_points: int = 21,
 ) -> tuple[pd.DataFrame, dict[str, object]]:
-    """Compute Candidate Price x Weekday Expected Profit matrix via the real pricing engine.
-
-    Varies `day_of_week` (0=Mon .. 6=Sun) and `is_weekend` on copies of the product's
-    snapshot and evaluates each row through `evaluate_price_grid` (XGBoost model +
-    simulated cost & inventory).
-    """
     snapshot = get_cached_product_snapshot(stock_code)
     artifacts = get_model_artifacts()
     opt = optimize_product_price(
@@ -263,7 +295,6 @@ def compute_weekday_profit_heatmap(
 
 
 def get_sku_forecast_series(stock_code: str) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, float]]:
-    """Return historical actuals (pre-split) and real holdout actual vs predicted demand."""
     sku = str(stock_code).strip().upper()
     features_df = get_product_daily_features()
     holdout_df = get_holdout_predictions()
@@ -271,7 +302,6 @@ def get_sku_forecast_series(stock_code: str) -> tuple[pd.DataFrame, pd.DataFrame
     cutoff = pd.Timestamp(config.TRAIN_TEST_SPLIT_DATE)
     hist_start = cutoff - pd.Timedelta(days=90)
 
-    # Recent pre-cutoff historical actual sales (active days in Jun–Aug 2011)
     hist_sub = (
         features_df[
             (features_df["stock_code"] == sku)
@@ -282,7 +312,6 @@ def get_sku_forecast_series(stock_code: str) -> tuple[pd.DataFrame, pd.DataFrame
         .reset_index(drop=True)
     )
 
-    # Real chronological holdout actual vs XGBoost predicted demand (Sep–Dec 2011)
     hold_sub = (
         holdout_df[holdout_df["stock_code"] == sku]
         .sort_values("date")
