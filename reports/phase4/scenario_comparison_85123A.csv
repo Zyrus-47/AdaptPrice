@@ -1,0 +1,6 @@
+scenario,sim_unit_cost,sim_available_inventory,demand_multiplier,status,reference_price,recommended_price,price_change_pct,current_profit,recommended_profit,profit_uplift_abs,profit_uplift_pct,inventory_constrained
+Base Case (Simulated Defaults),1.8284,3146.0,1.0,optimal_found,2.95,2.9205,-1.0,168.222,273.3498,105.1278,62.49,False
+Low Inventory Crunch (5% Stock),1.8284,157.0,1.0,optimal_found,2.95,3.54,20.0,163.2275,247.3549,84.1274,51.54,False
+Supplier Cost Inflation (+20% Cost),2.1941,3146.0,1.0,optimal_found,2.95,3.54,20.0,144.8808,256.1663,111.2855,76.81,False
+Demand Surge (1.30x Multiplier),1.8284,3146.0,1.3,optimal_found,2.95,2.9205,-1.0,218.6887,355.3547,136.666,62.49,False
+Demand Slump (0.70x Multiplier),1.8284,3146.0,0.7,optimal_found,2.95,2.9205,-1.0,117.7554,191.3448,73.5894,62.49,False

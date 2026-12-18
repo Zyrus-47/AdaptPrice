@@ -37,6 +37,11 @@ MODEL_COMPARISON_PATH = PHASE3_REPORT_DIR / "model_comparison.csv"
 MODEL_EVALUATION_REPORT_PATH = PHASE3_REPORT_DIR / "model_evaluation.md"
 PANEL_COMPARISON_PATH = PHASE3_REPORT_DIR / "panel_comparison.csv"
 
+# Phase 4: Dynamic Pricing & Profit Optimisation Paths
+PHASE4_REPORT_DIR = PROJECT_ROOT / "reports" / "phase4"
+PRICE_OPTIMIZATION_RESULTS_PATH = PHASE4_REPORT_DIR / "price_optimization_results.csv"
+OPTIMIZATION_EVALUATION_PATH = PHASE4_REPORT_DIR / "optimization_evaluation.md"
+
 # ---------------------------------------------------------------------------
 # 2. Feature Engineering & Chronological Train-Test Split Parameters
 # ---------------------------------------------------------------------------
@@ -191,11 +196,33 @@ MODEL_FEATURE_COLUMNS = (
 # Candidate-price compatibility schema for prediction & Phase 4 optimisation:
 # When evaluating an alternative candidate price `p` at prediction time,
 # `CANDIDATE_PRICE_COLUMN` is set to `p` and `PRICE_DEPENDENT_DERIVED_COLUMNS`
-# are dynamically recomputed from strictly past references (`prev_avg_price`,
+# are dynamically recomputed from strictly past references (`hist_median_price`,
 # `sim_competitor_price`) so alternative pricing scenarios stay consistent.
 CANDIDATE_PRICE_COLUMN = "avg_price"
 PRICE_DEPENDENT_DERIVED_COLUMNS = [
     "price_change_pct",
     "sim_price_vs_competitor_ratio",
 ]
+
+# ---------------------------------------------------------------------------
+# 6. Phase 4: Dynamic Pricing & Profit Optimisation Guardrails
+# ---------------------------------------------------------------------------
+# Candidate price search range around each product's reference price
+DEFAULT_PRICE_RANGE_PCT = 0.20   # ±20% default guardrail
+MAX_PRICE_RANGE_PCT = 0.30       # ±30% maximum allowed guardrail
+DEFAULT_PRICE_GRID_POINTS = 41   # Odd count ensures exact reference price sits at midpoint
+MIN_CANDIDATE_PRICE = 0.01       # Strict positive price floor (GBP)
+
+# Numerical tolerances for validation & tie-breaking
+MONOTONICITY_TOLERANCE = 1e-4
+PROFIT_ZERO_EPSILON = 1e-6
+
+# Explicit simulation & causal disclaimer surfaced in Phase 4 reports and Phase 5 UI
+SIMULATION_DISCLAIMER = (
+    "DISCLAIMER: Expected profit, unit cost, inventory, and competitor prices in "
+    "AdaptPrice are scenario simulations based on configurable assumptions in config.py, "
+    "not realised business accounting figures. Historical price-demand relationships "
+    "learned by the demand model are observational, not causal."
+)
+
 
