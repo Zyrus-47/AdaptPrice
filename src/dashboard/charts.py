@@ -26,7 +26,7 @@ BASE_LAYOUT = dict(
         font=dict(color=COLORS["text_primary"], size=11.5),
     ),
     margin=dict(l=14, r=14, t=34, b=14),
-    transition=dict(duration=320, easing="cubic-in-out"),
+    transition=dict(duration=650, easing="cubic-in-out"),
 )
 
 
@@ -186,20 +186,20 @@ def build_price_optimization_chart(
     return fig
 
 
-def build_shap_importance_chart(shap_top_df: pd.DataFrame, max_features: int = 7, height: int = 250) -> go.Figure:
-    """Compact horizontal SHAP global feature importance bar chart in neutral/sage palette."""
+def build_shap_importance_chart(shap_top_df: pd.DataFrame, max_features: int = 6, height: int = 270) -> go.Figure:
+    """Crisp horizontal SHAP global feature importance bar chart sized cleanly for narrow panes."""
     df = shap_top_df.head(max_features).copy().iloc[::-1]
     pretty_names = {
-        "price_change_pct": "Price Change (%)",
+        "price_change_pct": "Price Change %",
         "hist_avg_demand": "Hist. Avg Demand",
         "avg_price": "Selling Price",
-        "prev_avg_price": "Prev. Selling Price",
-        "product_sales_frequency": "Sales Frequency",
+        "prev_avg_price": "Prev. Price",
+        "product_sales_frequency": "Sales Freq.",
         "day_of_week": "Day of Week",
         "sim_available_inventory": "Inventory (Sim.)",
-        "hist_median_price": "Hist. Median Price",
-        "month": "Month (Seasonality)",
-        "sim_unit_cost": "Unit Cost (Sim.)",
+        "hist_median_price": "Hist. Median",
+        "month": "Month",
+        "sim_unit_cost": "Unit Cost",
         "days_since_prev_sale": "Days Since Sale",
         "sim_competitor_price": "Competitor Price",
         "rolling_avg_14d": "14d Rolling Avg",
@@ -207,7 +207,7 @@ def build_shap_importance_chart(shap_top_df: pd.DataFrame, max_features: int = 7
         "hist_total_revenue": "Hist. Revenue",
     }
     df["label"] = df["feature"].map(lambda c: pretty_names.get(c, c))
-    bar_colors = [COLORS["accent_green"] if c >= 0 else "#6E6E6E" for c in df["feature_shap_corr"]]
+    bar_colors = [COLORS["accent_green"] if c >= 0 else "#757575" for c in df["feature_shap_corr"]]
     dir_text = ["Positive demand effect" if c >= 0 else "Negative (higher value lowers demand)" for c in df["feature_shap_corr"]]
 
     fig = go.Figure(
@@ -216,9 +216,10 @@ def build_shap_importance_chart(shap_top_df: pd.DataFrame, max_features: int = 7
             y=df["label"],
             orientation="h",
             marker=dict(color=bar_colors, line=dict(width=0)),
-            text=[f"{s:.1f}%" for s in df["share_pct"]],
+            text=[f" {s:.1f}%" for s in df["share_pct"]],
             textposition="outside",
-            textfont=dict(size=9.5, color=COLORS["text_secondary"]),
+            cliponaxis=False,
+            textfont=dict(size=10, color=COLORS["text_secondary"]),
             customdata=np.stack([df["share_pct"], df["feature_shap_corr"], dir_text], axis=-1),
             hovertemplate=(
                 "<b>%{y}</b><br>"
@@ -228,13 +229,24 @@ def build_shap_importance_chart(shap_top_df: pd.DataFrame, max_features: int = 7
             ),
         )
     )
-    fig.update_layout(
+    shap_layout = {
         **BASE_LAYOUT,
-        height=height,
-        showlegend=False,
+        "margin": dict(l=10, r=48, t=12, b=38),
+        "height": height,
+        "showlegend": False,
+        "bargap": 0.32,
+    }
+    fig.update_layout(**shap_layout)
+    _apply_dark_axes(fig, x_title="Mean |SHAP|", y_title="")
+    fig.update_xaxes(
+        range=[0, float(df["mean_abs_shap"].max()) * 1.34],
+        automargin=True,
+        nticks=4,
     )
-    _apply_dark_axes(fig, x_title="Mean |SHAP| (Global Log-Margin)", y_title="")
-    fig.update_xaxes(range=[0, float(df["mean_abs_shap"].max()) * 1.24])
+    fig.update_yaxes(
+        automargin=True,
+        tickfont=dict(color=COLORS["text_primary"], size=10.5),
+    )
     return fig
 
 
@@ -417,8 +429,9 @@ def build_elasticity_comparison_chart(elasticity_df: pd.DataFrame, top_n: int = 
             y=top["label"],
             orientation="h",
             marker=dict(color=COLORS["accent_green"], opacity=0.9),
-            text=[f"{e:.2f}" for e in top["elasticity"]],
+            text=[f" {e:.2f}" for e in top["elasticity"]],
             textposition="outside",
+            cliponaxis=False,
             textfont=dict(size=10, color=COLORS["text_secondary"]),
             customdata=np.stack([top["elasticity"], top["elasticity_retail"].fillna(np.nan), top["n_observations"], top["total_revenue"]], axis=-1),
             hovertemplate=(
@@ -430,12 +443,15 @@ def build_elasticity_comparison_chart(elasticity_df: pd.DataFrame, top_n: int = 
             ),
         )
     )
-    fig.update_layout(
+    el_layout = {
         **BASE_LAYOUT,
-        height=height,
-        showlegend=False,
-        title=dict(text=f"Top {top_n} Price-Sensitive SKUs (High-Confidence, Rev ≥ £5k)", font=dict(size=12, color=COLORS["text_secondary"]), x=0),
-    )
+        "margin": dict(l=10, r=46, t=38, b=38),
+        "height": height,
+        "showlegend": False,
+        "title": dict(text=f"Top {top_n} Price-Sensitive SKUs (High-Confidence, Rev ≥ £5k)", font=dict(size=12, color=COLORS["text_secondary"]), x=0),
+    }
+    fig.update_layout(**el_layout)
     _apply_dark_axes(fig, x_title="|Price Elasticity|", y_title="")
-    fig.update_xaxes(range=[0, float(top["abs_elasticity"].max()) * 1.18])
+    fig.update_xaxes(range=[0, float(top["abs_elasticity"].max()) * 1.24], automargin=True)
+    fig.update_yaxes(automargin=True)
     return fig

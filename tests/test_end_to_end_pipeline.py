@@ -168,7 +168,7 @@ class TestEndToEndAdaptPrice(unittest.TestCase):
         at.button(key="btn_ev_Festival Sale").click().run()
 
         for page in ("Demand Forecast", "Insights", "About", "Price Optimiser"):
-            at.sidebar.radio[0].set_value(page).run()
+            at.button(key=f"rail_nav_{page}").click().run()
             self.assertFalse(at.exception, f"Exception on page {page}: {at.exception}")
 
         self.assertEqual(at.session_state["selected_sku"], "22423")

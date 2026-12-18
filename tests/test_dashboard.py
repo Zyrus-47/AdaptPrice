@@ -89,18 +89,69 @@ class TestAdaptPriceDashboard(unittest.TestCase):
         self.assertIn("inventory is 0", err_text.lower())
 
     def test_05_all_four_pages_render_cleanly(self) -> None:
-        """Navigate across Demand Forecast, Insights, and About with zero exceptions."""
+        """Navigate across Demand Forecast, Insights, and About via default icon rail with zero exceptions."""
         at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30)
         at.run()
+        self.assertTrue(at.session_state["sidebar_collapsed"])
 
         for page in ("Demand Forecast", "Insights", "About"):
-            at.sidebar.radio[0].set_value(page).run()
+            at.button(key=f"rail_nav_{page}").click().run()
             self.assertFalse(at.exception, f"Page '{page}' exception: {at.exception}")
             self.assertEqual(at.session_state["nav_page"], page)
             if page == "Demand Forecast":
                 # Verify Play Forecast animation runs cleanly with zero errors
-                at.button[0].click().run()
+                at.button(key="btn_play_forecast").click().run()
                 self.assertFalse(at.exception, f"Play Forecast exception: {at.exception}")
+
+    def test_07_sidebar_icon_rail_and_quick_skus(self) -> None:
+        """App loads with minimized icon rail; expanding reveals radio nav & Quick-Jump SKUs."""
+        at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30)
+        at.run()
+        # Default state: minimized navigable icon rail
+        self.assertTrue(at.session_state["sidebar_collapsed"])
+
+        # Navigate across pages directly using icon-rail buttons while minimized
+        for page in ("Insights", "Demand Forecast", "About", "Price Optimiser"):
+            at.button(key=f"rail_nav_{page}").click().run()
+            self.assertFalse(at.exception, f"Icon-rail nav '{page}' exception: {at.exception}")
+            self.assertEqual(at.session_state["nav_page"], page)
+            self.assertTrue(at.session_state["sidebar_collapsed"])
+
+        # Expand sidebar to verify expanded navigation and Quick-Jump SKUs
+        at.button(key="btn_sb_expand").click().run()
+        self.assertFalse(at.exception, f"Expand sidebar exception: {at.exception}")
+        self.assertFalse(at.session_state["sidebar_collapsed"])
+
+        # Switch to Insights via expanded nav button, then click Quick-Jump SKU 22423 -> jumps to Price Optimiser with SKU 22423
+        at.button(key="rail_nav_Insights").click().run()
+        self.assertEqual(at.session_state["nav_page"], "Insights")
+        at.button(key="sb_quick_22423").click().run()
+        self.assertFalse(at.exception, f"Quick-Jump SKU exception: {at.exception}")
+        self.assertEqual(at.session_state["nav_page"], "Price Optimiser")
+        self.assertEqual(at.session_state["selected_sku"], "22423")
+
+        # Verify Scenario Controls & Profit/Revenue/Both stay on Price Optimiser in BOTH expanded and collapsed modes
+        for ev in ("Festival Sale", "Low Stock", "Demand Drop", "Base Case"):
+            at.button(key=f"btn_ev_{ev}").click().run()
+            self.assertEqual(at.session_state["nav_page"], "Price Optimiser")
+            self.assertEqual(at.session_state["market_event"], ev)
+        for mode in ("Revenue", "Both", "Profit"):
+            at.radio(key="curve_metric_mode_radio").set_value(mode).run()
+            self.assertEqual(at.session_state["nav_page"], "Price Optimiser")
+            self.assertEqual(at.session_state["chart_metric_mode"], mode)
+
+        # Collapse sidebar back into icon rail and verify controls still never redirect away from Price Optimiser
+        at.button(key="btn_sb_collapse").click().run()
+        self.assertFalse(at.exception, f"Collapse sidebar exception: {at.exception}")
+        self.assertTrue(at.session_state["sidebar_collapsed"])
+        self.assertEqual(at.session_state["nav_page"], "Price Optimiser")
+
+        for ev in ("Festival Sale", "Low Stock", "Demand Drop", "Base Case"):
+            at.button(key=f"btn_ev_{ev}").click().run()
+            self.assertEqual(at.session_state["nav_page"], "Price Optimiser")
+        for mode in ("Revenue", "Both", "Profit"):
+            at.radio(key="curve_metric_mode_radio").set_value(mode).run()
+            self.assertEqual(at.session_state["nav_page"], "Price Optimiser")
 
     def test_06_engine_parity_and_phase1_to_4_integrity(self) -> None:
         """Dashboard calculations match src/pricing_optimizer.py identically; Phase 1–4 untouched."""

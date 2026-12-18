@@ -1,15 +1,16 @@
-"""AdaptPrice — Intelligent Dynamic Pricing Dashboard (Phase 5 + TBOTicketMVP UI Refresh).
+"""AdaptPrice — Intelligent Dynamic Pricing Dashboard.
 
-Streamlit entry point styled with E:\\TBOTicketMVP's pure-neutral dark OpsDesk
-palette (#0D0D0D / #171717 / #212121 + #7DB38A sage-green accent), multi-section
-split workspace views, and lightweight client-side streaming animations.
+Styled with E:\\TBOTicketMVP's pure-neutral dark palette (#0D0D0D / #171717 /
+#212121 + #7DB38A sage-green accent), collapsible icon-rail sidebar, staged
+shimmer-to-reveal card animations, streaming text narratives, and multi-section
+workspace views.
 
 Backed strictly by Phases 1–4 artifacts and engines (no retraining, no duplicated
 pricing logic):
   1. Price Optimiser  (3-section unified workspace, default landing page)
   2. Demand Forecast  (2-section split + Play Forecast streaming reveal)
-  3. Insights         (2x2 dense analytics grid)
-  4. About            (2-section architecture & disclaimer overview)
+  3. Insights         (2x2 dense analytics grid + streaming market summary)
+  4. About            (2-section overview + streaming problem & disclaimer)
 
 Launch:
     streamlit run app.py
@@ -57,11 +58,13 @@ from src.dashboard.styles import (
     render_inventory_meter,
     render_kpi_row_animated,
     render_pipeline_diagram,
+    render_staged_kv_card,
     render_streaming_pricing_brief,
+    render_streaming_text_card,
 )
 
 # ---------------------------------------------------------------------------
-# Page configuration & global styles
+# Page configuration
 # ---------------------------------------------------------------------------
 st.set_page_config(
     page_title="AdaptPrice — Dynamic Pricing Engine",
@@ -69,12 +72,26 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-inject_global_styles()
+
+NAV_ITEMS = [
+    ("Price Optimiser", "◈", "Price Optimiser — Profit & What-If Engine"),
+    ("Demand Forecast", "∿", "Demand Forecast — Holdout Evaluation"),
+    ("Insights", "▦", "Insights — Heatmap, Seasonality & Elasticity"),
+    ("About", "ⓘ", "About — Architecture & Disclaimer"),
+]
+NAV_ICON_MAP = {name: icon for name, icon, _ in NAV_ITEMS}
+QUICK_SKUS = [
+    ("85123A", "Heart T-Light"),
+    ("22423", "Cakestand 3T"),
+    ("37370", "Coffee Mugs"),
+    ("21584", "Tube Matches"),
+]
 
 
 def _init_session_state() -> None:
     defaults = {
         "nav_page": "Price Optimiser",
+        "sidebar_collapsed": True,
         "selected_sku": "85123A",
         "market_event": "Base Case",
         "price_range_pct": config.DEFAULT_PRICE_RANGE_PCT,
@@ -87,76 +104,195 @@ def _init_session_state() -> None:
             st.session_state[k] = v
 
 
+def _select_quick_sku(sku: str) -> None:
+    """Callback to switch SKU and navigate cleanly to Price Optimiser before widgets instantiate."""
+    st.session_state["selected_sku"] = sku
+    st.session_state["optimiser_sku_select"] = sku
+    st.session_state["nav_page"] = "Price Optimiser"
+
+
+def _set_sidebar_collapsed(collapsed: bool) -> None:
+    """Toggle sidebar between full panel (252px) and minimized icon rail (70px)."""
+    st.session_state["sidebar_collapsed"] = collapsed
+
+
+def _rail_navigate(page_name: str) -> None:
+    """Navigate cleanly to any page without widget-key collisions."""
+    st.session_state["nav_page"] = page_name
+
+
+def _set_market_event(event_name: str) -> None:
+    """Switch active simulated market event cleanly via callback (no mid-script st.rerun)."""
+    st.session_state["market_event"] = event_name
+
+
 # ---------------------------------------------------------------------------
-# Sidebar Navigation
+# Collapsible Icon-Rail Sidebar (Zero Dead Space + Clickable Icons When Minimized)
 # ---------------------------------------------------------------------------
 def render_sidebar() -> str:
-    """Render pure-neutral TBOTicketMVP-style sidebar navigation."""
+    """Render expanded full sidebar (252px) or minimized navigable icon rail (70px).
+
+    Uses persistent button keys (`rail_nav_*`) in both collapsed and expanded modes so
+    `st.session_state["nav_page"]` is never owned or garbage-collected by a conditionally
+    mounted radio widget.
+    """
+    collapsed = bool(st.session_state["sidebar_collapsed"])
+    active_page = str(st.session_state["nav_page"])
+
     with st.sidebar:
-        st.markdown(
-            """
-            <div class="ap-brand">
-              <div class="ap-brand-dot"></div>
-              <div>
-                <div class="ap-brand-name">AdaptPrice</div>
-                <div class="ap-brand-tag">Dynamic Pricing Engine</div>
-              </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        if collapsed:
+            # --- Minimized 70px Icon Rail (navigable without reopening!) ---
+            st.button(
+                "»",
+                key="btn_sb_expand",
+                help="Expand sidebar",
+                width="stretch",
+                on_click=_set_sidebar_collapsed,
+                args=(False,),
+            )
 
-        st.markdown('<div class="ap-section-label">Workspace Views</div>', unsafe_allow_html=True)
-        pages = ["Price Optimiser", "Demand Forecast", "Insights", "About"]
-        selected = st.radio(
-            "Navigate",
-            pages,
-            key="nav_page",
-            label_visibility="collapsed",
-        )
+            st.markdown("<div style='height:8px; border-bottom:1px solid #2A2A2A; margin-bottom:10px;'></div>", unsafe_allow_html=True)
 
-        st.markdown("<div style='height: 1rem;'></div>", unsafe_allow_html=True)
+            for name, icon, tooltip in NAV_ITEMS:
+                is_active = active_page == name
+                st.button(
+                    icon,
+                    key=f"rail_nav_{name}",
+                    help=tooltip,
+                    type="primary" if is_active else "secondary",
+                    width="stretch",
+                    on_click=_rail_navigate,
+                    args=(name,),
+                )
+
+            st.markdown("<div style='height:10px; border-bottom:1px solid #2A2A2A; margin:10px 0;'></div>", unsafe_allow_html=True)
+
+            # Compact status indicator dot at bottom of icon rail
+            st.markdown(
+                """
+                <div style="display:flex; flex-direction:column; align-items:center; gap:6px; padding-top:4px;"
+                     title="XGBoost Tweedie cached & ready">
+                  <span class="ap-brand-dot"></span>
+                  <span style="font-size:9px; color:#6E6E6E; letter-spacing:0.06em;">LIVE</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            return active_page
+
+        # --- Expanded 252px Sidebar (Purposefully Populated, Zero Empty Space) ---
+        hdr_l, hdr_r = st.columns([3.2, 1.0], vertical_alignment="center")
+        with hdr_l:
+            st.markdown(
+                """
+                <div class="ap-brand">
+                  <div class="ap-brand-dot"></div>
+                  <div>
+                    <div class="ap-brand-name">AdaptPrice</div>
+                    <div class="ap-brand-tag">Pricing Engine</div>
+                  </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        with hdr_r:
+            st.button(
+                "«",
+                key="btn_sb_collapse",
+                help="Minimize to icon rail",
+                width="stretch",
+                on_click=_set_sidebar_collapsed,
+                args=(True,),
+            )
+
+        st.markdown("<div style='border-bottom:1px solid #2A2A2A; margin:0.45rem 0 0.7rem 0;'></div>", unsafe_allow_html=True)
+
+        # Navigation (same persistent button keys as icon rail -> zero state loss!)
+        st.markdown('<div class="ap-section-label">Navigation</div>', unsafe_allow_html=True)
+        for name, icon, tooltip in NAV_ITEMS:
+            is_active = active_page == name
+            st.button(
+                f"{icon}   {name}",
+                key=f"rail_nav_{name}",
+                help=tooltip,
+                type="primary" if is_active else "secondary",
+                width="stretch",
+                on_click=_rail_navigate,
+                args=(name,),
+            )
+
+        # Quick-Jump Featured SKUs (inspired by TBOTicketMVP quick ticket list)
+        st.markdown('<div class="ap-section-label" style="margin-top:0.85rem;">Quick-Jump SKUs</div>', unsafe_allow_html=True)
+        q_r1 = st.columns(2)
+        q_r2 = st.columns(2)
+        for col, (sku, short_lbl) in zip([q_r1[0], q_r1[1], q_r2[0], q_r2[1]], QUICK_SKUS):
+            is_cur = st.session_state["selected_sku"] == sku
+            with col:
+                st.button(
+                    sku,
+                    key=f"sb_quick_{sku}",
+                    help=f"Switch to {sku} — {short_lbl}",
+                    type="primary" if is_cur else "secondary",
+                    width="stretch",
+                    on_click=_select_quick_sku,
+                    args=(sku,),
+                )
+
+        # Active Model Card
         _, _, metadata = get_model_artifacts()
+        test_m = metadata["test_metrics"]["XGBoost"]
         st.markdown(
             f"""
-            <div class="ap-card" style="padding: 0.8rem 0.9rem;">
-              <div class="ap-section-label" style="margin-bottom:0.35rem;">Active Model</div>
-              <div style="font-size:0.86rem; font-weight:600; color:{COLORS['text_primary']};">
+            <div class="ap-card" style="margin-top:0.8rem; padding:0.75rem 0.85rem;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
+                <span class="ap-section-label" style="margin:0;">Demand Model</span>
+                <span class="ap-badge ap-badge-green">Cached</span>
+              </div>
+              <div style="font-size:0.85rem; font-weight:600; color:{COLORS['text_primary']};">
                 {html.escape(str(metadata['selected_model_name']))} Tweedie
               </div>
-              <div style="font-size:0.75rem; color:{COLORS['text_secondary']}; margin-top:3px;">
-                Monotonic price bounds · {len(metadata['feature_columns'])} features
-              </div>
-              <div style="margin-top:0.5rem;">
-                <span class="ap-badge ap-badge-green">Cached · Ready</span>
-              </div>
+              <div class="ap-compare-row" style="margin-top:0.3rem;"><span class="ap-compare-key">Features</span><span class="ap-compare-val">{len(metadata['feature_columns'])}</span></div>
+              <div class="ap-compare-row"><span class="ap-compare-key">Test WAPE / Bias</span><span class="ap-compare-val">{test_m['wape_pct']:.1f}% · {test_m['bias_pct']:+.1f}%</span></div>
+              <div class="ap-compare-row"><span class="ap-compare-key">Monotonicity</span><span class="ap-compare-val" style="color:{COLORS['accent_green']};">Enforced (-1)</span></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        # Catalog & Guardrail Telemetry Card (eliminates dead bottom whitespace)
+        st.markdown(
+            f"""
+            <div class="ap-card" style="margin-top:0.6rem; padding:0.75rem 0.85rem;">
+              <div class="ap-section-label" style="margin-bottom:0.3rem;">Catalog Telemetry</div>
+              <div class="ap-compare-row"><span class="ap-compare-key">Active Catalog</span><span class="ap-compare-val">4,730 SKUs</span></div>
+              <div class="ap-compare-row"><span class="ap-compare-key">Cleaned Sales</span><span class="ap-compare-val">1,003,352 rows</span></div>
+              <div class="ap-compare-row"><span class="ap-compare-key">Price Guardrail</span><span class="ap-compare-val">±{int(st.session_state['price_range_pct']*100)}% (max ±30%)</span></div>
+              <div class="ap-compare-row"><span class="ap-compare-key">Sim. Avg Margin</span><span class="ap-compare-val">{int(config.SIM_GROSS_MARGIN_MEAN*100)}%</span></div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
         st.markdown(
-            f"""
-            <div class="ap-disclaimer" style="margin-top:0.8rem; font-size:0.73rem;">
-              Simulated cost &amp; inventory ({int(config.SIM_GROSS_MARGIN_MEAN*100)}% avg margin assumption).
-              Observational demand model; expected profit is a scenario estimate.
+            """
+            <div class="ap-disclaimer" style="margin-top:0.65rem; font-size:0.71rem;">
+              Simulated cost &amp; inventory. Observational demand model; expected profit is a scenario estimate.
             </div>
             """,
             unsafe_allow_html=True,
         )
-    return selected
+    return active_page
 
 
 # ---------------------------------------------------------------------------
 # Page 1 — Price Optimiser (3-Section Unified Workspace)
 # ---------------------------------------------------------------------------
 def render_price_optimiser_page() -> None:
-    """Three-pane pricing workspace: Controls | Curve & Streaming Brief | Diagnostics & SHAP."""
+    """Three-pane pricing workspace with staged skeleton loaders & streaming synthesis."""
     catalog = get_product_catalog()
     sku_list = catalog["stock_code"].tolist()
     label_map = dict(zip(catalog["stock_code"], catalog["display_label"]))
 
-    # Compact Top Command Header + SKU Dropdown
     hdr_col, sel_col = st.columns([1.75, 1.25], vertical_alignment="bottom")
     with hdr_col:
         st.markdown(
@@ -172,11 +308,13 @@ def render_price_optimiser_page() -> None:
             unsafe_allow_html=True,
         )
     with sel_col:
-        default_idx = sku_list.index(st.session_state["selected_sku"]) if st.session_state["selected_sku"] in sku_list else 0
+        if "optimiser_sku_select" not in st.session_state or st.session_state["optimiser_sku_select"] not in sku_list:
+            st.session_state["optimiser_sku_select"] = (
+                st.session_state["selected_sku"] if st.session_state["selected_sku"] in sku_list else sku_list[0]
+            )
         chosen_sku = st.selectbox(
             "Select Product (SKU)",
             options=sku_list,
-            index=default_idx,
             format_func=lambda s: label_map.get(s, s),
             key="optimiser_sku_select",
         )
@@ -184,7 +322,6 @@ def render_price_optimiser_page() -> None:
             st.session_state["selected_sku"] = chosen_sku
             st.session_state.pop("what_if_price_slider", None)
 
-    # Read optional scenario overrides from session state cleanly before KPI computation
     override_cost = st.session_state.get("_override_cost_val") if st.session_state.get("chk_override_cost", False) else None
     override_inv = st.session_state.get("_override_inv_val") if st.session_state.get("chk_override_inv", False) else None
 
@@ -201,7 +338,7 @@ def render_price_optimiser_page() -> None:
     curve_df = opt["curve_df"]
     snapshot = base_sim["snapshot"]
 
-    # --- Top 4 KPI Strip (Compact & Animated) ---
+    # --- Top 4 KPI Strip (Shimmer Loaders -> One-by-One Sequential Reveal) ---
     ref_p = summary["reference_price"]
     rec_p = summary["recommended_price"]
     uplift_abs = summary["profit_uplift_abs"]
@@ -309,11 +446,10 @@ def render_price_optimiser_page() -> None:
             st.info(summary["warnings"])
 
     # ===================================================================
-    # 3-SECTION MULTI-PANE WORKSPACE (Controls | Curve + Stream | Diagnostics)
+    # 3-SECTION MULTI-PANE WORKSPACE
     # ===================================================================
     sec_left, sec_mid, sec_right = st.columns([1.05, 1.65, 1.05], gap="medium")
 
-    # Determine slider bounds upfront so Section 1 & Section 2 stay perfectly synchronized
     slider_key = f"what_if_slider_{chosen_sku}_{st.session_state['price_range_pct']}"
     has_curve = (not curve_df.empty) and pd.notna(summary["guardrail_min_price"])
     if has_curve:
@@ -323,7 +459,9 @@ def render_price_optimiser_page() -> None:
         default_slider = min(max(default_slider, p_min), p_max)
         if slider_key not in st.session_state:
             st.session_state[slider_key] = round(default_slider, 2)
-        current_slider_val = float(min(max(st.session_state[slider_key], p_min), p_max))
+        else:
+            st.session_state[slider_key] = round(min(max(float(st.session_state[slider_key]), p_min), p_max), 2)
+        current_slider_val = float(st.session_state[slider_key])
     else:
         p_min, p_max, current_slider_val = 0.0, 0.0, None
 
@@ -341,36 +479,34 @@ def render_price_optimiser_page() -> None:
             unsafe_allow_html=True,
         )
 
-        # 2x2 Market Event Buttons
         ev_r1c1, ev_r1c2 = st.columns(2)
         ev_r2c1, ev_r2c2 = st.columns(2)
-        event_grid = [
+        for col, ev_name in [
             (ev_r1c1, "Base Case"),
             (ev_r1c2, "Festival Sale"),
             (ev_r2c1, "Low Stock"),
             (ev_r2c2, "Demand Drop"),
-        ]
-        for col, ev_name in event_grid:
+        ]:
             is_active = st.session_state["market_event"] == ev_name
             with col:
-                if st.button(
+                st.button(
                     ev_name,
                     key=f"btn_ev_{ev_name}",
                     type="primary" if is_active else "secondary",
                     width="stretch",
-                ):
-                    st.session_state["market_event"] = ev_name
-                    st.rerun()
+                    on_click=_set_market_event,
+                    args=(ev_name,),
+                )
 
         preset = base_sim["event_preset"]
         st.markdown(
-            f"<div class='ap-muted' style='font-size:0.75rem; margin:0.15rem 0 0.7rem 0;'>"
+            f"<div class='ap-muted' style='font-size:0.75rem; margin:0.15rem 0 0.65rem 0;'>"
             f"<b>{html.escape(str(preset['label']))}</b>: {html.escape(str(preset['description']))}"
             f"</div>",
             unsafe_allow_html=True,
         )
 
-        # What-If Price Slider + Compact Live Readout
+        # What-If Price Slider + Staggered Shimmer Reveal Readout
         if has_curve:
             st.markdown('<div class="ap-section-label">What-If Price Simulator</div>', unsafe_allow_html=True)
             step = max(0.01, round((p_max - p_min) / 40.0, 2))
@@ -378,7 +514,6 @@ def render_price_optimiser_page() -> None:
                 "Candidate price (£)",
                 min_value=round(p_min, 2),
                 max_value=round(p_max, 2),
-                value=round(current_slider_val, 2),
                 step=step,
                 format="£%.2f",
                 key=slider_key,
@@ -401,23 +536,23 @@ def render_price_optimiser_page() -> None:
                 diff_sign = "+£" if diff_p >= 0 else "-£"
                 st.markdown(
                     f"""
-                    <div class="ap-card" style="padding:0.75rem 0.85rem; margin-bottom:0.75rem;">
+                    <div class="ap-card" style="padding:0.75rem 0.85rem; margin-bottom:0.7rem;">
                       <div style="display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:8px; font-variant-numeric:tabular-nums;">
                         <div>
                           <div class="ap-kpi-label">Scenario Price</div>
-                          <div style="font-size:1.02rem; font-weight:700;">£{ce['custom_price']:,.2f}</div>
+                          <div class="ap-reveal ap-d1" style="font-size:1.02rem; font-weight:700;">£{ce['custom_price']:,.2f}</div>
                         </div>
                         <div>
                           <div class="ap-kpi-label">Expected Units</div>
-                          <div style="font-size:1.02rem; font-weight:700;">{ce['expected_units_sold']:,.1f}</div>
+                          <div class="ap-reveal ap-d2" style="font-size:1.02rem; font-weight:700;">{ce['expected_units_sold']:,.1f}</div>
                         </div>
                         <div>
                           <div class="ap-kpi-label">Revenue / Profit</div>
-                          <div style="font-size:0.95rem; font-weight:600;">£{ce['expected_revenue']:,.1f} / £{ce['expected_profit']:,.2f}</div>
+                          <div class="ap-reveal ap-d3" style="font-size:0.93rem; font-weight:600;">£{ce['expected_revenue']:,.1f} / £{ce['expected_profit']:,.2f}</div>
                         </div>
                         <div>
                           <div class="ap-kpi-label">Diff vs Current</div>
-                          <div style="font-size:1.02rem; font-weight:700; color:{diff_color};">{diff_sign}{abs(diff_p):,.2f}</div>
+                          <div class="ap-reveal ap-d4" style="font-size:1.02rem; font-weight:700; color:{diff_color};">{diff_sign}{abs(diff_p):,.2f}</div>
                         </div>
                       </div>
                     </div>
@@ -425,12 +560,13 @@ def render_price_optimiser_page() -> None:
                     unsafe_allow_html=True,
                 )
 
-        # Before vs After Compact Comparison
+        # Before vs After Comparison (with Staged One-by-One Loading Card!)
         st.markdown('<div class="ap-section-label">Before vs After Pricing</div>', unsafe_allow_html=True)
+        if "before_after_view_radio" not in st.session_state:
+            st.session_state["before_after_view_radio"] = st.session_state["before_after_view"]
         ba_mode = st.radio(
             "Comparison view",
             options=["Side by Side", "Before (Current)", "After (Recommended)"],
-            index=["Side by Side", "Before (Current)", "After (Recommended)"].index(st.session_state["before_after_view"]),
             horizontal=True,
             label_visibility="collapsed",
             key="before_after_view_radio",
@@ -443,56 +579,48 @@ def render_price_optimiser_page() -> None:
         cur_prof_s = f"£{summary['current_expected_profit']:,.2f}" if pd.notna(summary["current_expected_profit"]) else "N/A"
 
         if summary["is_profitable"]:
-            rec_price_s = f"<span style='color:{COLORS['accent_green']};'>£{summary['recommended_price']:,.2f}</span>"
+            rec_price_s = f"£{summary['recommended_price']:,.2f}"
             rec_units_s = f"{summary['recommended_expected_units']:,.1f}"
             rec_rev_s = f"£{summary['recommended_expected_revenue']:,.2f}"
-            rec_prof_s = f"<span style='color:{COLORS['accent_green']};'>£{summary['recommended_expected_profit']:,.2f}</span>"
+            rec_prof_s = f"£{summary['recommended_expected_profit']:,.2f}"
+            rec_tone = "green"
         else:
             rec_price_s, rec_units_s, rec_rev_s, rec_prof_s = "None", "—", "—", "—"
+            rec_tone = "red"
 
         if ba_mode == "Side by Side":
-            st.markdown(
-                f"""
-                <div class="ap-card" style="padding:0.75rem 0.85rem;">
-                  <div class="ap-compare-row" style="border-bottom:1px solid #2A2A2A; padding-top:0;">
-                    <span class="ap-kpi-label" style="margin:0;">Metric</span>
-                    <span class="ap-kpi-label" style="margin:0;">Before &rarr; After</span>
-                  </div>
-                  <div class="ap-compare-row"><span class="ap-compare-key">Price</span><span class="ap-compare-val">{cur_price_s} &rarr; {rec_price_s}</span></div>
-                  <div class="ap-compare-row"><span class="ap-compare-key">Units Sold</span><span class="ap-compare-val">{cur_units_s} &rarr; {rec_units_s}</span></div>
-                  <div class="ap-compare-row"><span class="ap-compare-key">Revenue</span><span class="ap-compare-val">{cur_rev_s} &rarr; {rec_rev_s}</span></div>
-                  <div class="ap-compare-row"><span class="ap-compare-key">Profit (Sim.)</span><span class="ap-compare-val">{cur_prof_s} &rarr; {rec_prof_s}</span></div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+            ba_rows = [
+                ("Price", f"{cur_price_s} → {rec_price_s}", rec_tone),
+                ("Units Sold", f"{cur_units_s} → {rec_units_s}", "default"),
+                ("Revenue", f"{cur_rev_s} → {rec_rev_s}", "default"),
+                ("Profit (Sim.)", f"{cur_prof_s} → {rec_prof_s}", rec_tone),
+            ]
+            render_staged_kv_card("Before → After", "Comparison", "muted", ba_rows, f"ba-{anim_key}-{ba_mode}", height=180)
         elif ba_mode == "Before (Current)":
-            st.markdown(
-                f"""
-                <div class="ap-card" style="padding:0.75rem 0.85rem;">
-                  <div class="ap-compare-row"><span class="ap-compare-key">Current Price</span><span class="ap-compare-val">{cur_price_s}</span></div>
-                  <div class="ap-compare-row"><span class="ap-compare-key">Expected Units</span><span class="ap-compare-val">{cur_units_s}</span></div>
-                  <div class="ap-compare-row"><span class="ap-compare-key">Expected Revenue</span><span class="ap-compare-val">{cur_rev_s}</span></div>
-                  <div class="ap-compare-row"><span class="ap-compare-key">Expected Profit</span><span class="ap-compare-val">{cur_prof_s}</span></div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+            ba_rows = [
+                ("Current Price", cur_price_s, "default"),
+                ("Expected Units", cur_units_s, "default"),
+                ("Expected Revenue", cur_rev_s, "default"),
+                ("Expected Profit", cur_prof_s, "default"),
+            ]
+            render_staged_kv_card("Before — Current", "Baseline", "muted", ba_rows, f"ba-{anim_key}-{ba_mode}", height=180)
         else:
-            st.markdown(
-                f"""
-                <div class="ap-card ap-card-accent" style="padding:0.75rem 0.85rem;">
-                  <div class="ap-compare-row"><span class="ap-compare-key">Recommended Price</span><span class="ap-compare-val">{rec_price_s}</span></div>
-                  <div class="ap-compare-row"><span class="ap-compare-key">Expected Units</span><span class="ap-compare-val">{rec_units_s}</span></div>
-                  <div class="ap-compare-row"><span class="ap-compare-key">Expected Revenue</span><span class="ap-compare-val">{rec_rev_s}</span></div>
-                  <div class="ap-compare-row"><span class="ap-compare-key">Expected Profit</span><span class="ap-compare-val">{rec_prof_s}</span></div>
-                </div>
-                """,
-                unsafe_allow_html=True,
+            ba_rows = [
+                ("Recommended Price", rec_price_s, rec_tone),
+                ("Expected Units", rec_units_s, "default"),
+                ("Expected Revenue", rec_rev_s, "default"),
+                ("Expected Profit", rec_prof_s, rec_tone),
+            ]
+            render_staged_kv_card(
+                "After — Recommended",
+                "Optimised" if summary["is_profitable"] else "Unprofitable",
+                rec_tone,
+                ba_rows,
+                f"ba-{anim_key}-{ba_mode}",
+                accent=bool(summary["is_profitable"]),
+                height=180,
             )
 
-        # Collapsible Custom Cost / Inventory / Guardrail Overrides
-        st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
         with st.expander("Guardrail & Cost/Stock Overrides", expanded=False):
             new_guardrail = st.slider(
                 "Price Guardrail (±%)",
@@ -520,7 +648,7 @@ def render_price_optimiser_page() -> None:
                     st.rerun()
 
     # -------------------------------------------------------------------
-    # SECTION 2 (CENTER PANE): Price Curve & Streaming "Why This Price?" Brief
+    # SECTION 2 (CENTER PANE): Price Curve & Streaming Engine Synthesis
     # -------------------------------------------------------------------
     with sec_mid:
         st.markdown(
@@ -540,10 +668,11 @@ def render_price_optimiser_page() -> None:
                 unsafe_allow_html=True,
             )
         with c_tog:
+            if "curve_metric_mode_radio" not in st.session_state:
+                st.session_state["curve_metric_mode_radio"] = st.session_state["chart_metric_mode"]
             metric_mode = st.radio(
                 "Curve view",
                 options=["Profit", "Revenue", "Both"],
-                index=["Profit", "Revenue", "Both"].index(st.session_state["chart_metric_mode"]),
                 horizontal=True,
                 label_visibility="collapsed",
                 key="curve_metric_mode_radio",
@@ -559,7 +688,7 @@ def render_price_optimiser_page() -> None:
         )
         st.plotly_chart(fig_opt, width="stretch", config={"displayModeBar": False})
 
-        # Streaming "Why This Price?" synthesis card (100% factual engine outputs!)
+        # Streaming "Why This Price?" Brief (Skeleton -> Staged Thinking -> Word-by-Word Stream)
         if summary["is_profitable"] and pd.notna(rec_p):
             inv_note = (
                 "Inventory is binding at this price, so higher margins capture maximum value from scarce stock."
@@ -575,8 +704,8 @@ def render_price_optimiser_page() -> None:
             )
             bullets = [
                 f"Profit vs Revenue: Profit-max £{rec_p:.2f} vs Revenue-max £{summary['revenue_maximising_price']:.2f} (margin £{rec_p - summary['sim_unit_cost']:.2f}/unit).",
-                f"Key Global Drivers: Price change %, historical average demand, selling price, sales frequency, and day of week.",
-                f"Transparency: Global SHAP (right pane) reflects model-wide behaviour across 4,000 holdout rows, not per-item attribution.",
+                "Global Drivers: Price change %, historical average demand, selling price, sales frequency, and day of week.",
+                "Transparency: Global SHAP (right pane) summarises model-wide behaviour across 4,000 holdout rows, not local per-SKU attribution.",
             ]
         else:
             narrative = (
@@ -600,11 +729,11 @@ def render_price_optimiser_page() -> None:
             narrative=narrative,
             bullets=bullets,
             stream_key=anim_key,
-            height=225,
+            height=330,
         )
 
     # -------------------------------------------------------------------
-    # SECTION 3 (RIGHT PANE): Elasticity, Inventory Meter, Inputs & Global SHAP
+    # SECTION 3 (RIGHT PANE): Elasticity, Inventory Meter, Staged Params & SHAP
     # -------------------------------------------------------------------
     with sec_right:
         st.markdown(
@@ -617,7 +746,7 @@ def render_price_optimiser_page() -> None:
             unsafe_allow_html=True,
         )
 
-        # Price Elasticity Card
+        # Price Elasticity Card (shimmer + staggered reveal)
         el_status = str(summary.get("elasticity_status", "insufficient_data"))
         el_val = summary.get("elasticity_all")
         el_ret = summary.get("elasticity_retail")
@@ -633,13 +762,13 @@ def render_price_optimiser_page() -> None:
             ret_note = f"Retail-only: {float(el_ret):.2f}" if pd.notna(el_ret) else "Retail-only unavailable"
             st.markdown(
                 f"""
-                <div class="ap-card" style="padding:0.78rem 0.9rem;">
+                <div class="ap-card" style="padding:0.75rem 0.88rem;">
                   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;">
                     <span class="ap-section-label" style="margin:0;">Price Elasticity</span>
                     <span class="ap-badge {tier_cls}">{tier_label}</span>
                   </div>
-                  <div class="ap-kpi-value" style="font-size:1.38rem;">{float(el_val):.2f} <span style="font-size:0.76rem; color:{COLORS['text_secondary']}; font-weight:500;">({ret_note})</span></div>
-                  <div style="font-size:0.72rem; color:{COLORS['text_muted']}; margin-top:0.3rem;">
+                  <div class="ap-kpi-value ap-reveal ap-d1" style="font-size:1.36rem;">{float(el_val):.2f} <span style="font-size:0.75rem; color:{COLORS['text_secondary']}; font-weight:500;">({ret_note})</span></div>
+                  <div class="ap-reveal ap-d2" style="font-size:0.72rem; color:{COLORS['text_muted']}; margin-top:0.28rem;">
                     Observational log-log slope (diagnostic only).
                   </div>
                 </div>
@@ -649,15 +778,15 @@ def render_price_optimiser_page() -> None:
         else:
             st.markdown(
                 f"""
-                <div class="ap-card" style="padding:0.78rem 0.9rem;">
+                <div class="ap-card" style="padding:0.75rem 0.88rem;">
                   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;">
                     <span class="ap-section-label" style="margin:0;">Price Elasticity</span>
                     <span class="ap-badge ap-badge-muted">Insufficient Data</span>
                   </div>
-                  <div style="font-size:1.0rem; font-weight:600; color:{COLORS['text_secondary']}; margin:0.2rem 0;">
+                  <div class="ap-reveal ap-d1" style="font-size:0.98rem; font-weight:600; color:{COLORS['text_secondary']}; margin:0.2rem 0;">
                     Not estimated
                   </div>
-                  <div style="font-size:0.73rem; color:{COLORS['text_muted']}; line-height:1.4;">
+                  <div class="ap-reveal ap-d2" style="font-size:0.72rem; color:{COLORS['text_muted']}; line-height:1.4;">
                     Insufficient historical price variation; XGBoost uses global features safely.
                   </div>
                 </div>
@@ -665,7 +794,7 @@ def render_price_optimiser_page() -> None:
                 unsafe_allow_html=True,
             )
 
-        # Inventory Status Meter
+        # Animated Inventory Status Meter
         disp_units = float(summary["recommended_expected_units"]) if summary["is_profitable"] and pd.notna(summary["recommended_expected_units"]) else (
             float(summary["current_expected_units"]) if pd.notna(summary["current_expected_units"]) else 0.0
         )
@@ -674,31 +803,28 @@ def render_price_optimiser_page() -> None:
         )
         render_inventory_meter(sim_inv, disp_units, disp_demand)
 
-        # Compact Active Scenario Inputs
-        st.markdown(
-            f"""
-            <div class="ap-card" style="margin-top:0.6rem; padding:0.72rem 0.9rem;">
-              <div class="ap-section-label">Active Parameters</div>
-              <div class="ap-compare-row"><span class="ap-compare-key">Sim. Unit Cost</span><span class="ap-compare-val">£{summary['sim_unit_cost']:,.2f}</span></div>
-              <div class="ap-compare-row"><span class="ap-compare-key">Guardrail</span><span class="ap-compare-val">£{summary['guardrail_min_price']:,.2f}–£{summary['guardrail_max_price']:,.2f}</span></div>
-              <div class="ap-compare-row"><span class="ap-compare-key">Demand Mult / Rev-Max</span><span class="ap-compare-val">{summary['demand_multiplier']:.2f}x · £{summary['revenue_maximising_price']:,.2f}</span></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        # Staged Loading Active Parameters Card
+        st.markdown("<div style='height:0.35rem;'></div>", unsafe_allow_html=True)
+        param_rows = [
+            ("Sim. Unit Cost", f"£{summary['sim_unit_cost']:,.2f}", "default"),
+            ("Guardrail Band", f"£{summary['guardrail_min_price']:,.2f}–£{summary['guardrail_max_price']:,.2f}", "default"),
+            ("Demand Multiplier", f"{summary['demand_multiplier']:.2f}x", "default"),
+            ("Rev-Max Price", f"£{summary['revenue_maximising_price']:,.2f}", "amber"),
+        ]
+        render_staged_kv_card("Active Parameters", "Simulated", "muted", param_rows, f"pm-{anim_key}", height=180)
 
-        # Global SHAP Feature Importance Right Inside Section 3
-        st.markdown('<div class="ap-section-label" style="margin-top:0.7rem;">Global Model Drivers (SHAP)</div>', unsafe_allow_html=True)
+        # Crisp Global SHAP Bar Chart
+        st.markdown('<div class="ap-section-label" style="margin-top:0.35rem;">Global Model Drivers (SHAP)</div>', unsafe_allow_html=True)
         eval_summary = get_phase3_evaluation_summary()
         shap_df = pd.DataFrame(eval_summary["shap_top15"])
-        st.plotly_chart(build_shap_importance_chart(shap_df, max_features=6, height=230), width="stretch", config={"displayModeBar": False})
+        st.plotly_chart(build_shap_importance_chart(shap_df, max_features=6, height=275), width="stretch", config={"displayModeBar": False})
 
 
 # ---------------------------------------------------------------------------
-# Page 2 — Demand Forecast (2-Section Split + Play Forecast Streaming)
+# Page 2 — Demand Forecast (2-Section Split + Play Forecast & Streaming)
 # ---------------------------------------------------------------------------
 def render_demand_forecast_page() -> None:
-    """Two-pane holdout forecasting view with Play Forecast reveal & streaming summary."""
+    """Two-pane holdout forecasting view with staged KPI loaders & streaming notes."""
     catalog = get_product_catalog()
     holdout_catalog = catalog[catalog["has_holdout_test"]].reset_index(drop=True)
     holdout_skus = holdout_catalog["stock_code"].tolist()
@@ -729,15 +855,14 @@ def render_demand_forecast_page() -> None:
             key="forecast_sku_select",
         )
     with top_b1:
-        play_clicked = st.button("▶ Play Forecast", type="primary", width="stretch")
+        play_clicked = st.button("▶ Play Forecast", type="primary", width="stretch", key="btn_play_forecast")
     with top_b2:
-        reset_clicked = st.button("Full Holdout", width="stretch")
+        reset_clicked = st.button("Full Holdout", width="stretch", key="btn_reset_forecast")
 
     hist_df, holdout_df, sku_metrics = get_sku_forecast_series(forecast_sku)
     comp_df = get_model_comparison_table()
     xgb_global = comp_df[(comp_df["split"] == "test") & (comp_df["model"] == "XGBoost")].iloc[0]
 
-    # Top 4 Metric Cards
     m_cards = [
         {"label": "Model Test MAE", "value_text": f"{xgb_global['mae']:.2f}", "numeric_value": float(xgb_global["mae"]), "decimals": 2, "subtitle": f"Selected SKU MAE: {sku_metrics.get('mae', float('nan')):.2f}", "tone": "default", "highlight": False},
         {"label": "Model Test RMSE", "value_text": f"{xgb_global['rmse']:.2f}", "numeric_value": float(xgb_global["rmse"]), "decimals": 2, "subtitle": f"Selected SKU RMSE: {sku_metrics.get('rmse', float('nan')):.2f}", "tone": "default", "highlight": False},
@@ -746,7 +871,6 @@ def render_demand_forecast_page() -> None:
     ]
     render_kpi_row_animated(m_cards, animation_key=f"fc-{forecast_sku}")
 
-    # 2-Section Split: Left (Forecast Chart + Method Note) | Right (Streaming Summary + SHAP + Benchmark)
     f_left, f_right = st.columns([1.55, 1.0], gap="medium")
 
     with f_left:
@@ -765,21 +889,22 @@ def render_demand_forecast_page() -> None:
             step = max(1, n_total // 22)
             frames = list(range(step, n_total, step)) + [n_total]
             for k in frames:
-                fig = build_demand_forecast_chart(hist_df, holdout_df, reveal_n=k, height=385)
+                fig = build_demand_forecast_chart(hist_df, holdout_df, reveal_n=k, height=380)
                 chart_placeholder.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
-                time.sleep(0.05)
+                time.sleep(0.11)
         else:
-            fig = build_demand_forecast_chart(hist_df, holdout_df, reveal_n=None, height=385)
+            fig = build_demand_forecast_chart(hist_df, holdout_df, reveal_n=None, height=380)
             chart_placeholder.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
-        st.markdown(
-            """
-            <div class="ap-disclaimer">
-              <b>Methodological note:</b> The saved XGBoost model relies on strictly past-only rolling demand lags and does not fabricate unobserved future calendar dates past <code>2011-12-09</code>.
-              Historical actuals (grey) are separated cleanly from untouched holdout actuals (white) and out-of-sample predictions (sage green).
-            </div>
-            """,
-            unsafe_allow_html=True,
+        render_streaming_text_card(
+            label="Methodological Transparency",
+            text=(
+                "The saved XGBoost model uses strictly past-only rolling demand lags and does not fabricate "
+                "unobserved future calendar dates past 2011-12-09. Pre-split historical actuals (grey) are "
+                "separated from untouched holdout actuals (white) and out-of-sample predictions (sage green)."
+            ),
+            stream_key=f"fc-note-{forecast_sku}",
+            height=136,
         )
 
     with f_right:
@@ -804,10 +929,10 @@ def render_demand_forecast_page() -> None:
             narrative=fc_narrative,
             bullets=[
                 f"Global Holdout: XGBoost WAPE {xgb_global['wape_pct']:.1f}% beats Baseline (97.2%) & Random Forest (94.1%).",
-                f"Aggregate Bias: XGBoost -3.8% vs Baseline -18.7% during Q4 surge.",
+                "Aggregate Bias: XGBoost -3.8% vs Baseline -18.7% during Q4 surge.",
             ],
             stream_key=f"fc-stream-{forecast_sku}",
-            height=178,
+            height=262,
         )
 
         test_bench = comp_df[comp_df["split"] == "test"][["model", "mae", "rmse", "wape_pct", "r2"]].copy()
@@ -816,14 +941,14 @@ def render_demand_forecast_page() -> None:
 
         eval_summary = get_phase3_evaluation_summary()
         shap_df = pd.DataFrame(eval_summary["shap_top15"])
-        st.plotly_chart(build_shap_importance_chart(shap_df, max_features=6, height=215), width="stretch", config={"displayModeBar": False})
+        st.plotly_chart(build_shap_importance_chart(shap_df, max_features=6, height=265), width="stretch", config={"displayModeBar": False})
 
 
 # ---------------------------------------------------------------------------
-# Page 3 — Insights (2x2 Dense Analytics Grid)
+# Page 3 — Insights (2x2 Dense Analytics Grid + Streaming Insights Brief)
 # ---------------------------------------------------------------------------
 def render_insights_page() -> None:
-    """Two-by-two split view showing Heatmap, Seasonality, and Elasticity side-by-side."""
+    """Two-by-two split view with staged KPI reveals and streaming market insights."""
     st.markdown(
         """
         <div class="ap-header">
@@ -840,6 +965,20 @@ def render_insights_page() -> None:
     catalog = get_product_catalog()
     sku_list = catalog["stock_code"].tolist()
     label_map = dict(zip(catalog["stock_code"], catalog["display_label"]))
+    eda_metrics = get_phase1_eda_metrics()
+    seas = eda_metrics["seasonality"]
+    el_df = get_elasticity_table()
+    est_df = el_df[el_df["elasticity_status"] == "estimated"].copy()
+    insuff_df = el_df[el_df["elasticity_status"] == "insufficient_data"].copy()
+
+    # Staged top 4 Insights KPI cards (shimmer -> one-by-one reveal)
+    ins_kpis = [
+        {"label": "Peak Month (2010)", "value_text": f"£{seas['peak_full_month_2010_rev']:,.0f}", "numeric_value": float(seas["peak_full_month_2010_rev"]), "prefix": "£", "decimals": 0, "subtitle": f"{seas['peak_full_month_2010']} 2010 · Q4 peak", "tone": "default", "highlight": False},
+        {"label": "Peak Month (2011)", "value_text": f"£{seas['peak_full_month_2011_rev']:,.0f}", "numeric_value": float(seas["peak_full_month_2011_rev"]), "prefix": "£", "decimals": 0, "subtitle": f"{seas['peak_full_month_2011']} 2011 · +1.5% YoY", "tone": "green", "highlight": True},
+        {"label": "Estimated Elastic SKUs", "value_text": f"{len(est_df):,}", "numeric_value": float(len(est_df)), "decimals": 0, "subtitle": f"{100*len(est_df)/len(el_df):.1f}% of catalog (median -1.44)", "tone": "default", "highlight": False},
+        {"label": "Insufficient Data SKUs", "value_text": f"{len(insuff_df):,}", "numeric_value": float(len(insuff_df)), "decimals": 0, "subtitle": f"{100*len(insuff_df)/len(el_df):.1f}% flagged honestly", "tone": "amber", "highlight": False},
+    ]
+    render_kpi_row_animated(ins_kpis, animation_key="insights-kpis")
 
     # Row 1: 2-Section Split — Price-Profit Heatmap | Monthly Seasonality
     r1_left, r1_right = st.columns([1.05, 1.0], gap="medium")
@@ -868,7 +1007,7 @@ def render_insights_page() -> None:
             hm_df,
             ref_price=float(hm_summary["reference_price"]),
             rec_price=hm_summary["recommended_price"],
-            height=330,
+            height=320,
         )
         st.plotly_chart(fig_hm, width="stretch", config={"displayModeBar": False})
 
@@ -882,35 +1021,22 @@ def render_insights_page() -> None:
             """,
             unsafe_allow_html=True,
         )
-        eda_metrics = get_phase1_eda_metrics()
-        seas = eda_metrics["seasonality"]
-        st.markdown(
-            f"""
-            <div style="display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:8px; margin-bottom:0.45rem;">
-              <div class="ap-card" style="padding:0.55rem 0.7rem;">
-                <div class="ap-kpi-label">Nov 2010 Peak</div>
-                <div style="font-size:1.05rem; font-weight:700; font-variant-numeric:tabular-nums;">£{seas['peak_full_month_2010_rev']:,.0f}</div>
-              </div>
-              <div class="ap-card" style="padding:0.55rem 0.7rem;">
-                <div class="ap-kpi-label">Nov 2011 Peak</div>
-                <div style="font-size:1.05rem; font-weight:700; color:{COLORS['accent_green']}; font-variant-numeric:tabular-nums;">£{seas['peak_full_month_2011_rev']:,.0f}</div>
-              </div>
-              <div class="ap-card" style="padding:0.55rem 0.7rem;">
-                <div class="ap-kpi-label">Peak Window</div>
-                <div style="font-size:1.05rem; font-weight:700;">{seas['top_day_of_week']} · {seas['peak_hour']}:00</div>
-              </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        best_hm_row = hm_df.loc[hm_df["expected_profit"].idxmax()]
+        render_streaming_text_card(
+            label="Live Market Insights Stream",
+            text=(
+                f"For {hm_sku}, simulated daily profit peaks on {best_hm_row['weekday']} at £{best_hm_row['candidate_price']:.2f} "
+                f"(£{best_hm_row['expected_profit']:,.2f}). Across the store, revenue surges in Q4 peaking in November "
+                f"(£{seas['peak_full_month_2011_rev']:,.0f}), with strongest weekday volume on {seas['top_day_of_week']} at {seas['peak_hour']}:00."
+            ),
+            stream_key=f"ins-stream-{hm_sku}",
+            height=130,
         )
-        st.plotly_chart(build_seasonality_chart(eda_metrics["monthly_summary"], height=300), width="stretch", config={"displayModeBar": False})
+        st.plotly_chart(build_seasonality_chart(eda_metrics["monthly_summary"], height=280), width="stretch", config={"displayModeBar": False})
 
     # Row 2: 2-Section Split — Elasticity Bar Chart | Estimated vs Insufficient Tables
-    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
     r2_left, r2_right = st.columns([1.0, 1.15], gap="medium")
-    el_df = get_elasticity_table()
-    est_df = el_df[el_df["elasticity_status"] == "estimated"].copy()
-    insuff_df = el_df[el_df["elasticity_status"] == "insufficient_data"].copy()
 
     with r2_left:
         st.markdown(
@@ -963,10 +1089,10 @@ def render_insights_page() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Page 4 — About
+# Page 4 — About (Staged Cards + Streaming Problem & Disclaimer)
 # ---------------------------------------------------------------------------
 def render_about_page() -> None:
-    """Clean pure-neutral overview of AdaptPrice architecture, tech stack, dataset, and disclaimer."""
+    """Clean pure-neutral overview with streaming narratives and staged detail cards."""
     st.markdown(
         """
         <div class="ap-header">
@@ -980,77 +1106,76 @@ def render_about_page() -> None:
         unsafe_allow_html=True,
     )
 
-    st.markdown(
-        """
-        <div class="ap-card">
-          <div class="ap-section-label">Problem Statement</div>
-          <p class="ap-muted" style="margin:0; font-size:0.9rem; color:#ECECEC;">
-            Retailers need to balance customer demand, pricing, stock availability, and profit.
-            AdaptPrice uses historical sales data and machine learning to estimate demand and identify
-            potentially profitable prices within disciplined pricing guardrails.
-          </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    render_streaming_text_card(
+        label="Problem Statement",
+        text=(
+            "Retailers need to balance customer demand, pricing, stock availability, and profit. "
+            "AdaptPrice uses historical sales data and machine learning to estimate demand and identify "
+            "potentially profitable prices within disciplined pricing guardrails."
+        ),
+        stream_key="about-problem",
+        height=124,
     )
 
-    st.markdown('<div class="ap-section-label" style="margin-top:1rem;">System Pipeline</div>', unsafe_allow_html=True)
+    st.markdown('<div class="ap-section-label" style="margin-top:0.75rem;">System Pipeline</div>', unsafe_allow_html=True)
     render_pipeline_diagram()
 
     col_stack, col_data = st.columns(2, gap="medium")
     with col_stack:
-        st.markdown(
-            """
-            <div class="ap-card">
-              <div class="ap-section-label">Tech Stack</div>
-              <div class="ap-compare-row"><span class="ap-compare-key">Core Language</span><span class="ap-compare-val">Python 3.13</span></div>
-              <div class="ap-compare-row"><span class="ap-compare-key">Data Processing</span><span class="ap-compare-val">Pandas &amp; NumPy</span></div>
-              <div class="ap-compare-row"><span class="ap-compare-key">ML &amp; Preprocessing</span><span class="ap-compare-val">Scikit-learn &amp; XGBoost (Tweedie)</span></div>
-              <div class="ap-compare-row"><span class="ap-compare-key">Explainability</span><span class="ap-compare-val">SHAP (TreeExplainer)</span></div>
-              <div class="ap-compare-row"><span class="ap-compare-key">Frontend &amp; Visualisation</span><span class="ap-compare-val">Streamlit &amp; Plotly</span></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        render_staged_kv_card(
+            "Tech Stack",
+            "Python 3.13",
+            "muted",
+            [
+                ("Data Processing", "Pandas & NumPy", "default"),
+                ("Machine Learning", "Scikit-learn & XGBoost (Tweedie)", "green"),
+                ("Explainability", "SHAP (TreeExplainer)", "default"),
+                ("Frontend & Charts", "Streamlit & Plotly", "default"),
+            ],
+            card_key="about-stack",
+            height=188,
         )
 
     with col_data:
         st.markdown(
             f"""
-            <div class="ap-card">
-              <div class="ap-section-label">Dataset &amp; Project Links</div>
-              <div class="ap-compare-row"><span class="ap-compare-key">Dataset</span><span class="ap-compare-val">UCI Online Retail II</span></div>
-              <div class="ap-compare-row"><span class="ap-compare-key">Cleaned Sales Records</span><span class="ap-compare-val">1,003,352 transactions (4,730 SKUs)</span></div>
-              <div class="ap-compare-row"><span class="ap-compare-key">Time Span</span><span class="ap-compare-val">Dec 2009 – Dec 2011</span></div>
+            <div class="ap-card" style="height:171px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.45rem; padding-bottom:0.4rem; border-bottom:1px solid #2A2A2A;">
+                <span class="ap-section-label" style="margin:0;">Dataset &amp; Project Links</span>
+                <span class="ap-badge ap-badge-green">UCI Online Retail II</span>
+              </div>
+              <div class="ap-compare-row"><span class="ap-compare-key">Cleaned Sales</span><span class="ap-compare-val ap-reveal ap-d1">1,003,352 rows (4,730 SKUs)</span></div>
+              <div class="ap-compare-row"><span class="ap-compare-key">Time Span</span><span class="ap-compare-val ap-reveal ap-d2">Dec 2009 – Dec 2011</span></div>
               <div class="ap-compare-row">
                 <span class="ap-compare-key">Original Source</span>
-                <span class="ap-compare-val"><a href="{DATASET_SOURCE_URL}" target="_blank" style="color:{COLORS['accent_green']}; text-decoration:none;">UCI ML Repository &nearr;</a></span>
+                <span class="ap-compare-val ap-reveal ap-d3"><a href="{DATASET_SOURCE_URL}" target="_blank" style="color:{COLORS['accent_green']}; text-decoration:none;">UCI ML Repository &nearr;</a></span>
               </div>
               <div class="ap-compare-row">
                 <span class="ap-compare-key">Repository</span>
-                <span class="ap-compare-val"><a href="{GITHUB_REPO_URL}" target="_blank" style="color:{COLORS['accent_green']}; text-decoration:none;">Zyrus-47/AdaptPrice &nearr;</a></span>
+                <span class="ap-compare-val ap-reveal ap-d4"><a href="{GITHUB_REPO_URL}" target="_blank" style="color:{COLORS['accent_green']}; text-decoration:none;">Zyrus-47/AdaptPrice &nearr;</a></span>
               </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-    st.markdown(
-        f"""
-        <div class="ap-card" style="margin-top:0.9rem; background:{COLORS['warn_bg']}; border:1px solid {COLORS['warn_border']};">
-          <div class="ap-section-label" style="color:{COLORS['warn_amber']};">Important Disclaimer</div>
-          <p class="ap-muted" style="margin:0; font-size:0.86rem; color:#ECECEC;">
-            Historical price-demand relationships are <b>observational, not causal</b>.
-            Unit costs, inventory balances, and competitor reference prices are <b>simulated assumptions</b>
-            configured in <code>config.py</code>. Expected profit is a scenario estimate, not realised business profit.
-          </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    st.markdown("<div style='height:0.35rem;'></div>", unsafe_allow_html=True)
+    render_streaming_text_card(
+        label="Important Disclaimer",
+        text=(
+            "Historical price-demand relationships are observational, not causal. Unit costs, inventory "
+            "balances, and competitor reference prices are simulated assumptions configured in config.py. "
+            "Expected profit is a scenario estimate, not realised business profit."
+        ),
+        stream_key="about-disclaimer",
+        tone="warn",
+        height=124,
     )
 
 
 def main() -> None:
     _init_session_state()
+    inject_global_styles(sidebar_collapsed=bool(st.session_state["sidebar_collapsed"]))
     page = render_sidebar()
 
     if page == "Price Optimiser":
