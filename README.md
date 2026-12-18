@@ -2,12 +2,15 @@
 
 > **"Find the price that maximises expected profit, not just revenue."**
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit%20Cloud-FF4B4B?logo=streamlit&logoColor=white)](https://adaptprice-du7hpjptkxfx8b4hzvnvtm.streamlit.app/)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.51-FF4B4B?logo=streamlit&logoColor=white)
 ![XGBoost](https://img.shields.io/badge/XGBoost-Tweedie%20%2B%20Monotone-189AB4)
 ![Plotly](https://img.shields.io/badge/Plotly-Interactive%20Charts-3F4F75?logo=plotly&logoColor=white)
 ![SHAP](https://img.shields.io/badge/Explainability-SHAP-7DB38A)
 ![Tests](https://img.shields.io/badge/Tests-23%2F23%20Passing-2EA043)
+
+**Live App:** [https://adaptprice-du7hpjptkxfx8b4hzvnvtm.streamlit.app/](https://adaptprice-du7hpjptkxfx8b4hzvnvtm.streamlit.app/)
 
 ---
 
@@ -224,28 +227,29 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 4. Download the Dataset & Generate Processed Features
+### 4. Launch the Dashboard (Ready Out of the Box)
 
-The raw Excel workbook (`43.5 MB`) and large generated CSV tables (`cleaned_retail_data.csv`, `105.6 MB`; `product_daily_features.csv`, `89.0 MB`) are excluded from Git via `.gitignore`, while the trained XGBoost model (`models/`, `0.78 MB`) and summary artifacts (`reports/`, `Data/processed/price_elasticity.csv`) are included directly in the repository.
-
-1. Download **Online Retail II** (`online_retail_II.xlsx`) from the [UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/502/online+retail+ii) and place it at:
-   ```text
-   Data/online_retail_II.xlsx
-   ```
-2. Run the reproducible data-cleaning and feature-engineering pipelines:
-   ```bash
-   python src/data_cleaning.py
-   python src/feature_engineering.py
-   ```
-   *(Optional: regenerate EDA, elasticity, model training, or Phase 4 reports with `python src/eda.py`, `python src/price_elasticity.py`, `python src/train_demand_model.py`, `python src/evaluate_demand_model.py`, and `python src/pricing_optimizer.py`.)*
-
-### 5. Launch the Dashboard
+The trained XGBoost model (`models/`, `0.78 MB`), elasticity table (`Data/processed/price_elasticity.csv`), holdout predictions (`reports/phase3/test_predictions.csv.gz`), and compressed product-day features (`Data/processed/product_daily_features.csv.gz`, `23.3 MB`) are included in the repository, so you can launch immediately:
 
 ```bash
 streamlit run app.py
 ```
 
-Open **`http://localhost:8501`** in your browser. If any required processed file is missing, AdaptPrice displays an on-screen setup checklist rather than crashing.
+Open **`http://localhost:8501`** locally, or try the live hosted version at **[https://adaptprice-du7hpjptkxfx8b4hzvnvtm.streamlit.app/](https://adaptprice-du7hpjptkxfx8b4hzvnvtm.streamlit.app/)**.
+
+### 5. (Optional) Regenerate Processed Data & Model from Scratch
+
+To reproduce the full Phases 1–4 pipeline from the raw UCI workbook (excluded via `.gitignore`):
+
+1. Download **Online Retail II** (`online_retail_II.xlsx`) from the [UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/502/online+retail+ii) and place it at `Data/online_retail_II.xlsx`.
+2. Run the pipeline scripts from the repository root:
+   ```bash
+   python src/data_cleaning.py
+   python src/feature_engineering.py
+   python src/price_elasticity.py
+   python src/train_demand_model.py
+   python src/evaluate_demand_model.py
+   ```
 
 ### 6. Run the Test Suite
 
@@ -266,12 +270,13 @@ AdaptPrice/
 ├── .streamlit/
 │   └── config.toml                     # Dark theme & headless server configuration
 ├── assets/
-│   └── screenshots/                    # Dashboard screenshot directory & capture guide
+│   └── screenshots/                    # Live dashboard screenshots
 ├── Data/
 │   ├── online_retail_II.xlsx           # Raw UCI dataset (download separately; gitignored)
 │   └── processed/
 │       ├── cleaning_summary.csv        # Tracked cleaning funnel summary
 │       ├── price_elasticity.csv        # Tracked SKU-level elasticity estimates (0.96 MB)
+│       ├── product_daily_features.csv.gz # Tracked compressed product-day features (23.3 MB)
 │       ├── cleaned_retail_data.csv     # Regenerated via src/data_cleaning.py (gitignored)
 │       └── product_daily_features.csv  # Regenerated via src/feature_engineering.py (gitignored)
 ├── models/
