@@ -26,6 +26,7 @@ Data/processed/cleaned_retail_data.csv
 Data/processed/product_daily_features.csv
 !Data/processed/cleaning_summary.csv
 !Data/processed/price_elasticity.csv
+!Data/processed/product_daily_features.csv.gz
 
 *.tmp
 *.bak

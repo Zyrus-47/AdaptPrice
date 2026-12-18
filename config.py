@@ -8,6 +8,7 @@ PROCESSED_DIR = PROJECT_ROOT / "Data" / "processed"
 CLEANED_DATA_PATH = PROCESSED_DIR / "cleaned_retail_data.csv"
 CLEANING_SUMMARY_PATH = PROCESSED_DIR / "cleaning_summary.csv"
 PRODUCT_DAILY_FEATURES_PATH = PROCESSED_DIR / "product_daily_features.csv"
+PRODUCT_DAILY_FEATURES_GZ_PATH = PROCESSED_DIR / "product_daily_features.csv.gz"
 PRICE_ELASTICITY_PATH = PROCESSED_DIR / "price_elasticity.csv"
 
 PHASE2_REPORT_DIR = PROJECT_ROOT / "reports" / "phase2"

@@ -54,50 +54,56 @@ MARKET_EVENT_PRESETS: dict[str, dict[str, object]] = {
 GITHUB_REPO_URL = "https://github.com/Zyrus-47/AdaptPrice"
 DATASET_SOURCE_URL = "https://archive.ics.uci.edu/dataset/502/online+retail+ii"
 
-REQUIRED_RUNTIME_FILES: list[tuple[str, Path, str]] = [
+def _resolve_features_path() -> Path:
+    if config.PRODUCT_DAILY_FEATURES_PATH.exists():
+        return config.PRODUCT_DAILY_FEATURES_PATH
+    return config.PRODUCT_DAILY_FEATURES_GZ_PATH
+
+
+REQUIRED_RUNTIME_FILES: list[tuple[str, tuple[Path, ...], str]] = [
     (
         "Product-daily feature dataset",
-        config.PRODUCT_DAILY_FEATURES_PATH,
+        (config.PRODUCT_DAILY_FEATURES_PATH, config.PRODUCT_DAILY_FEATURES_GZ_PATH),
         "Run `python src/data_cleaning.py` then `python src/feature_engineering.py` (requires `Data/online_retail_II.xlsx`).",
     ),
     (
         "Product price elasticity table",
-        config.PRICE_ELASTICITY_PATH,
+        (config.PRICE_ELASTICITY_PATH,),
         "Run `python src/price_elasticity.py`.",
     ),
     (
         "Trained XGBoost demand model",
-        config.BEST_DEMAND_MODEL_PATH,
+        (config.BEST_DEMAND_MODEL_PATH,),
         "Run `python src/train_demand_model.py` or ensure `models/` artifacts are present.",
     ),
     (
         "Demand preprocessing pipeline",
-        config.DEMAND_PREPROCESSOR_PATH,
+        (config.DEMAND_PREPROCESSOR_PATH,),
         "Run `python src/train_demand_model.py` or ensure `models/` artifacts are present.",
     ),
     (
         "Model metadata schema",
-        config.DEMAND_MODEL_METADATA_PATH,
+        (config.DEMAND_MODEL_METADATA_PATH,),
         "Run `python src/train_demand_model.py` or ensure `models/` artifacts are present.",
     ),
     (
         "Holdout test predictions",
-        config.PHASE3_REPORT_DIR / "test_predictions.csv.gz",
+        (config.PHASE3_REPORT_DIR / "test_predictions.csv.gz",),
         "Run `python src/train_demand_model.py`.",
     ),
     (
         "Model comparison metrics",
-        config.MODEL_COMPARISON_PATH,
+        (config.MODEL_COMPARISON_PATH,),
         "Run `python src/train_demand_model.py`.",
     ),
     (
         "Phase 3 evaluation & SHAP summary",
-        config.PHASE3_REPORT_DIR / "evaluation_summary.json",
+        (config.PHASE3_REPORT_DIR / "evaluation_summary.json",),
         "Run `python src/evaluate_demand_model.py`.",
     ),
     (
         "Phase 1 EDA seasonality metrics",
-        config.PROJECT_ROOT / "reports" / "phase1_eda" / "eda_metrics.json",
+        (config.PROJECT_ROOT / "reports" / "phase1_eda" / "eda_metrics.json",),
         "Run `python src/eda.py`.",
     ),
 ]
@@ -105,12 +111,13 @@ REQUIRED_RUNTIME_FILES: list[tuple[str, Path, str]] = [
 
 def get_missing_runtime_files() -> list[dict[str, str]]:
     missing: list[dict[str, str]] = []
-    for label, path, hint in REQUIRED_RUNTIME_FILES:
-        if not path.exists():
+    for label, paths, hint in REQUIRED_RUNTIME_FILES:
+        if not any(p.exists() for p in paths):
+            primary = paths[0]
             try:
-                rel = str(path.relative_to(config.PROJECT_ROOT)).replace("\\", "/")
+                rel = str(primary.relative_to(config.PROJECT_ROOT)).replace("\\", "/")
             except ValueError:
-                rel = str(path)
+                rel = str(primary)
             missing.append({"label": label, "path": rel, "hint": hint})
     return missing
 
@@ -137,7 +144,7 @@ def get_model_artifacts() -> tuple[object, object, dict[str, object]]:
 @st.cache_data(show_spinner=False)
 def get_product_daily_features() -> pd.DataFrame:
     return pd.read_csv(
-        config.PRODUCT_DAILY_FEATURES_PATH,
+        _resolve_features_path(),
         parse_dates=["date"],
         dtype={"stock_code": str, "dataset_split": str},
     )
