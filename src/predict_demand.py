@@ -17,6 +17,29 @@ if str(PROJECT_ROOT) not in sys.path:
 import config
 
 
+def _patch_preprocessor_compat(preprocessor: object) -> object:
+    steps = getattr(preprocessor, "named_steps", None)
+    if isinstance(steps, dict) and "imputer" in steps:
+        imp = steps["imputer"]
+        if hasattr(imp, "statistics_") and not hasattr(imp, "_fill_dtype"):
+            imp._fill_dtype = np.asarray(imp.statistics_).dtype
+    return preprocessor
+
+
+def _transform_with_preprocessor(preprocessor: object, X_df: pd.DataFrame) -> np.ndarray:
+    try:
+        return np.asarray(preprocessor.transform(X_df), dtype=np.float32)
+    except AttributeError:
+        steps = getattr(preprocessor, "named_steps", None)
+        if isinstance(steps, dict) and "imputer" in steps and hasattr(steps["imputer"], "statistics_"):
+            stats = np.asarray(steps["imputer"].statistics_, dtype=np.float64)
+            arr = X_df.to_numpy(dtype=np.float64, copy=True)
+            nan_rows, nan_cols = np.where(np.isnan(arr))
+            arr[nan_rows, nan_cols] = stats[nan_cols]
+            return arr.astype(np.float32)
+        raise
+
+
 def load_demand_artifacts(
     model_path: Path = config.BEST_DEMAND_MODEL_PATH,
     preprocessor_path: Path = config.DEMAND_PREPROCESSOR_PATH,
@@ -29,7 +52,7 @@ def load_demand_artifacts(
                 "Run `python src/train_demand_model.py` first."
             )
     model = joblib.load(model_path)
-    preprocessor = joblib.load(preprocessor_path)
+    preprocessor = _patch_preprocessor_compat(joblib.load(preprocessor_path))
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     return model, preprocessor, metadata
 
@@ -96,7 +119,7 @@ def predict_demand(
         candidate_price=candidate_price,
         feature_columns=metadata["feature_columns"],
     )
-    X_proc = preprocessor.transform(X_df).astype(np.float32)
+    X_proc = _transform_with_preprocessor(preprocessor, X_df)
     preds = np.asarray(model.predict(X_proc), dtype=float)
     return np.clip(preds, 0.0, None)
 
