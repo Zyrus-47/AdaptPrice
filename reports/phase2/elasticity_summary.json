@@ -1,0 +1,240 @@
+{
+  "total_skus": 4730,
+  "estimated_skus": 3395,
+  "estimated_pct": 71.78,
+  "insufficient_data_skus": 1335,
+  "insufficient_data_pct": 28.22,
+  "quality_tier_counts": {
+    "high_confidence": 2168,
+    "insufficient_data": 1335,
+    "moderate_confidence": 808,
+    "low_confidence": 419
+  },
+  "sensitivity_category_counts": {
+    "highly_elastic (< -1.5)": 1599,
+    "insufficient_data": 1335,
+    "elastic (-1.5 to -1.0)": 927,
+    "inelastic (-1.0 to 0.0)": 781,
+    "positive_or_confounded (>= 0.0)": 88
+  },
+  "elasticity_all_stats": {
+    "median": -1.4407,
+    "mean": -1.6981,
+    "q25": -2.0005,
+    "q75": -0.9849,
+    "p10": -2.5659,
+    "p90": -0.5897,
+    "median_r_squared": 0.1631
+  },
+  "elasticity_retail_stats": {
+    "n_compared": 3317,
+    "median_all_days": -1.421,
+    "median_retail_only": -1.1887,
+    "median_wholesale_shift": -0.1532,
+    "pct_more_negative_with_wholesale": 75.34
+  },
+  "top10_most_sensitive_hc": [
+    {
+      "stock_code": "16156S",
+      "product_name": "WRAP PINK FAIRY CAKES",
+      "elasticity": -9.8998,
+      "elasticity_retail": NaN,
+      "std_error": 0.7597,
+      "r_squared": 0.3767,
+      "n_observations": 283,
+      "total_revenue": 6558.62
+    },
+    {
+      "stock_code": "62018",
+      "product_name": "SOMBRERO",
+      "elasticity": -8.9857,
+      "elasticity_retail": -4.4166,
+      "std_error": 0.5819,
+      "r_squared": 0.6923,
+      "n_observations": 108,
+      "total_revenue": 12450.85
+    },
+    {
+      "stock_code": "21500",
+      "product_name": "PINK POLKADOT WRAP",
+      "elasticity": -8.3513,
+      "elasticity_retail": NaN,
+      "std_error": 0.7695,
+      "r_squared": 0.2607,
+      "n_observations": 336,
+      "total_revenue": 6443.0
+    },
+    {
+      "stock_code": "23084",
+      "product_name": "RABBIT NIGHT LIGHT",
+      "elasticity": -5.3476,
+      "elasticity_retail": -2.6252,
+      "std_error": 0.4626,
+      "r_squared": 0.4994,
+      "n_observations": 136,
+      "total_revenue": 66870.03
+    },
+    {
+      "stock_code": "84568",
+      "product_name": "GIRLS ALPHABET IRON ON PATCHES",
+      "elasticity": -5.1784,
+      "elasticity_retail": 0.0909,
+      "std_error": 0.223,
+      "r_squared": 0.7093,
+      "n_observations": 223,
+      "total_revenue": 7788.67
+    },
+    {
+      "stock_code": "85042",
+      "product_name": "ANTIQUE LILY FAIRY LIGHTS",
+      "elasticity": -4.2698,
+      "elasticity_retail": -3.8682,
+      "std_error": 0.8689,
+      "r_squared": 0.1257,
+      "n_observations": 170,
+      "total_revenue": 12234.56
+    },
+    {
+      "stock_code": "22740",
+      "product_name": "POLKADOT PEN",
+      "elasticity": -4.128,
+      "elasticity_retail": -0.5279,
+      "std_error": 0.3241,
+      "r_squared": 0.5212,
+      "n_observations": 151,
+      "total_revenue": 11395.31
+    },
+    {
+      "stock_code": "22909",
+      "product_name": "SET OF 20 VINTAGE CHRISTMAS NAPKINS",
+      "elasticity": -3.9425,
+      "elasticity_retail": -3.5617,
+      "std_error": 0.4619,
+      "r_squared": 0.2632,
+      "n_observations": 206,
+      "total_revenue": 15275.82
+    },
+    {
+      "stock_code": "22741",
+      "product_name": "FUNKY DIVA PEN",
+      "elasticity": -3.8941,
+      "elasticity_retail": 0.2799,
+      "std_error": 0.2626,
+      "r_squared": 0.5338,
+      "n_observations": 194,
+      "total_revenue": 9173.03
+    },
+    {
+      "stock_code": "21787",
+      "product_name": "RAIN PONCHO RETROSPOT",
+      "elasticity": -3.3678,
+      "elasticity_retail": -2.6191,
+      "std_error": 0.2912,
+      "r_squared": 0.3157,
+      "n_observations": 292,
+      "total_revenue": 11926.08
+    }
+  ],
+  "top10_least_sensitive_hc": [
+    {
+      "stock_code": "37370",
+      "product_name": "RETRO COFFEE MUGS ASSORTED",
+      "elasticity": -0.4996,
+      "elasticity_retail": -0.4718,
+      "std_error": 0.0762,
+      "r_squared": 0.1369,
+      "n_observations": 273,
+      "total_revenue": 10821.29
+    },
+    {
+      "stock_code": "37500",
+      "product_name": "TEA TIME TEAPOT IN GIFT BOX",
+      "elasticity": -0.5428,
+      "elasticity_retail": -0.5281,
+      "std_error": 0.1622,
+      "r_squared": 0.0504,
+      "n_observations": 213,
+      "total_revenue": 6787.46
+    },
+    {
+      "stock_code": "21700",
+      "product_name": "BIG DOUGHNUT FRIDGE MAGNETS",
+      "elasticity": -0.5908,
+      "elasticity_retail": -0.5616,
+      "std_error": 0.064,
+      "r_squared": 0.2174,
+      "n_observations": 309,
+      "total_revenue": 7028.51
+    },
+    {
+      "stock_code": "22282",
+      "product_name": "12 EGG HOUSE PAINTED WOOD",
+      "elasticity": -0.6137,
+      "elasticity_retail": -0.4447,
+      "std_error": 0.1737,
+      "r_squared": 0.0673,
+      "n_observations": 175,
+      "total_revenue": 7304.69
+    },
+    {
+      "stock_code": "85175",
+      "product_name": "CACTI T-LIGHT CANDLES",
+      "elasticity": -0.6339,
+      "elasticity_retail": -0.533,
+      "std_error": 0.0716,
+      "r_squared": 0.2151,
+      "n_observations": 288,
+      "total_revenue": 6606.26
+    },
+    {
+      "stock_code": "21625",
+      "product_name": "VINTAGE UNION JACK APRON",
+      "elasticity": -0.6682,
+      "elasticity_retail": -0.5916,
+      "std_error": 0.1588,
+      "r_squared": 0.0664,
+      "n_observations": 251,
+      "total_revenue": 7037.62
+    },
+    {
+      "stock_code": "22278",
+      "product_name": "OVERNIGHT BAG VINTAGE ROSE PAISLEY",
+      "elasticity": -0.6876,
+      "elasticity_retail": -0.6559,
+      "std_error": 0.1443,
+      "r_squared": 0.0803,
+      "n_observations": 262,
+      "total_revenue": 5959.53
+    },
+    {
+      "stock_code": "21714",
+      "product_name": "CITRONELLA CANDLE GARDEN POT",
+      "elasticity": -0.7087,
+      "elasticity_retail": -0.8219,
+      "std_error": 0.1818,
+      "r_squared": 0.052,
+      "n_observations": 279,
+      "total_revenue": 6182.39
+    },
+    {
+      "stock_code": "22945",
+      "product_name": "CHRISTMAS METAL TAGS ASSORTED",
+      "elasticity": -0.7304,
+      "elasticity_retail": -0.6771,
+      "std_error": 0.1058,
+      "r_squared": 0.2375,
+      "n_observations": 155,
+      "total_revenue": 7365.7
+    },
+    {
+      "stock_code": "21114",
+      "product_name": "LAVENDER SCENTED FABRIC HEART",
+      "elasticity": -0.7376,
+      "elasticity_retail": -0.6606,
+      "std_error": 0.0892,
+      "r_squared": 0.1804,
+      "n_observations": 313,
+      "total_revenue": 7306.14
+    }
+  ]
+}

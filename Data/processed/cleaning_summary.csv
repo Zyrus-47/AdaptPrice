@@ -1,0 +1,11 @@
+step_number,step_name,rows_before,rows_removed,rows_after,pct_removed_of_raw,reason
+0,Raw dataset loaded (both worksheets combined),1067371,0,1067371,0.0,Combined Year 2009-2010 and Year 2010-2011 worksheets.
+1,Remove exact duplicate rows,1067371,34335,1033036,3.2168,"Dropped identical transaction records (includes 22,202 cross-sheet overlap rows from Dec 1-9, 2010 and within-sheet duplicates)."
+2,Remove invalid InvoiceDate values,1033036,0,1033036,0.0,Ensures every transaction has a valid datetime timestamp.
+3,Exclude cancelled invoices ('C' prefix),1033036,19104,1013932,1.7898,Cancelled credit-note invoices do not represent completed sales.
+4,Remove invalid or non-positive quantities (quantity <= 0),1013932,3393,1010539,0.3179,"Removes remaining non-cancelled negative inventory adjustments, damaged stock write-offs, and any zero/missing quantities."
+5,Remove invalid or non-positive unit prices (unit_price <= 0),1010539,2626,1007913,0.246,Removes zero-priced stock checks/freebies and negative bad-debt accounting adjustments.
+6,Exclude non-product operational & accounting codes,1007913,4558,1003355,0.427,"Removed postage (POST, DOT, C2, 23444), manual entries (M), accounting/bad-debt adjustments (ADJUST, ADJUST2, B, 'A' invoices), bank/Amazon fees, discounts, samples, and test products (TEST001/TEST002)."
+7,Handle missing or blank product descriptions,1003355,0,1003355,0.0,"Standardised description whitespace, imputed via stock_code mode if needed, and dropped any unresolvable rows (all 4,382 raw missing descriptions were already eliminated by earlier quantity/price filters)."
+8,Remove verified immediately-cancelled erroneous mega-orders,1003355,3,1003352,0.0003,"Removed 3 confirmed data-entry errors reversed within minutes by matching cancellations (invoices 581483, 541431, 556444). All legitimate high-value wholesale and high-ticket orders are preserved and flagged with IQR outlier indicators."
+9,Final cleaned dataset retained,1067371,64019,1003352,5.9978,"Retained 1,003,352 valid product sales (94.00% of raw rows); guest orders (missing customer_id) retained and flagged."

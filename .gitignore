@@ -1,0 +1,30 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Large raw and generated datasets (exceed GitHub size limits; regenerate via src/ scripts)
+Data/online_retail_II.xlsx
+Data/processed/cleaned_retail_data.csv
+Data/processed/product_daily_features.csv
+
+# Keep small, lightweight summary tables tracked:
+!Data/processed/cleaning_summary.csv
+!Data/processed/price_elasticity.csv
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

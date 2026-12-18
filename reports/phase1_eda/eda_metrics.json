@@ -1,0 +1,454 @@
+{
+  "raw_rows": 1067371,
+  "cleaned_rows": 1003352,
+  "total_removed": 64019,
+  "retained_pct": 94.0,
+  "date_min": "2009-12-01 07:45:00",
+  "date_max": "2011-12-09 12:50:00",
+  "total_revenue": 19359794.61,
+  "total_units_sold": 11032792,
+  "unique_invoices": 39513,
+  "unique_products": 4730,
+  "unique_customers": 5852,
+  "unique_countries": 43,
+  "avg_order_value": 489.96,
+  "avg_line_revenue": 19.3,
+  "missing_customer_id_rows": 226838,
+  "missing_customer_id_pct": 22.61,
+  "missing_customer_id_rev_pct": 13.31,
+  "uk_revenue": 16516952.36,
+  "uk_revenue_share_pct": 85.32,
+  "top5_countries": [
+    {
+      "country": "United Kingdom",
+      "revenue": 16516952.356,
+      "quantity": 9020921,
+      "invoices": 36181,
+      "transactions": 923580,
+      "revenue_share_pct": 85.31574167645299
+    },
+    {
+      "country": "EIRE",
+      "revenue": 623414.16,
+      "quantity": 336088,
+      "invoices": 581,
+      "transactions": 16913,
+      "revenue_share_pct": 3.2201486258257592
+    },
+    {
+      "country": "Netherlands",
+      "revenue": 549773.41,
+      "quantity": 383625,
+      "invoices": 216,
+      "transactions": 4981,
+      "revenue_share_pct": 2.8397688155287355
+    },
+    {
+      "country": "Germany",
+      "revenue": 383289.001,
+      "quantity": 223089,
+      "invoices": 753,
+      "transactions": 15788,
+      "revenue_share_pct": 1.9798195630722886
+    },
+    {
+      "country": "France",
+      "revenue": 311090.29,
+      "quantity": 270582,
+      "invoices": 598,
+      "transactions": 13160,
+      "revenue_share_pct": 1.606888380352536
+    }
+  ],
+  "top10_by_quantity": [
+    {
+      "stock_code": "84077",
+      "product_name": "WORLD WAR 2 GLIDERS ASSTD DESIGNS",
+      "total_quantity": 106139,
+      "total_revenue": 24445.61,
+      "median_price": 0.29
+    },
+    {
+      "stock_code": "85099B",
+      "product_name": "JUMBO BAG RED RETROSPOT",
+      "total_quantity": 97176,
+      "total_revenue": 182680.98,
+      "median_price": 1.95
+    },
+    {
+      "stock_code": "21212",
+      "product_name": "PACK OF 72 RETROSPOT CAKE CASES",
+      "total_quantity": 94884,
+      "total_revenue": 51825.15,
+      "median_price": 0.55
+    },
+    {
+      "stock_code": "85123A",
+      "product_name": "WHITE HANGING HEART T-LIGHT HOLDER",
+      "total_quantity": 94719,
+      "total_revenue": 261168.72999999998,
+      "median_price": 2.95
+    },
+    {
+      "stock_code": "22197",
+      "product_name": "SMALL POPCORN HOLDER",
+      "total_quantity": 88499,
+      "total_revenue": 79520.2,
+      "median_price": 0.85
+    },
+    {
+      "stock_code": "84879",
+      "product_name": "ASSORTED COLOUR BIRD ORNAMENT",
+      "total_quantity": 80082,
+      "total_revenue": 129324.49,
+      "median_price": 1.69
+    },
+    {
+      "stock_code": "17003",
+      "product_name": "BROCADE RING PURSE",
+      "total_quantity": 70369,
+      "total_revenue": 14766.42,
+      "median_price": 0.29
+    },
+    {
+      "stock_code": "21977",
+      "product_name": "PACK OF 60 PINK PAISLEY CAKE CASES",
+      "total_quantity": 56061,
+      "total_revenue": 28081.73,
+      "median_price": 0.55
+    },
+    {
+      "stock_code": "84991",
+      "product_name": "60 TEATIME FAIRY CAKE CASES",
+      "total_quantity": 54028,
+      "total_revenue": 27041.21,
+      "median_price": 0.55
+    },
+    {
+      "stock_code": "15036",
+      "product_name": "ASSORTED COLOURS SILK FAN",
+      "total_quantity": 44272,
+      "total_revenue": 32967.03,
+      "median_price": 0.83
+    }
+  ],
+  "top10_by_revenue": [
+    {
+      "stock_code": "22423",
+      "product_name": "REGENCY CAKESTAND 3 TIER",
+      "total_revenue": 330590.32,
+      "total_quantity": 26478,
+      "median_price": 12.75
+    },
+    {
+      "stock_code": "85123A",
+      "product_name": "WHITE HANGING HEART T-LIGHT HOLDER",
+      "total_revenue": 261168.72999999998,
+      "total_quantity": 94719,
+      "median_price": 2.95
+    },
+    {
+      "stock_code": "85099B",
+      "product_name": "JUMBO BAG RED RETROSPOT",
+      "total_revenue": 182680.98,
+      "total_quantity": 97176,
+      "median_price": 1.95
+    },
+    {
+      "stock_code": "47566",
+      "product_name": "PARTY BUNTING",
+      "total_revenue": 148318.28,
+      "total_quantity": 28200,
+      "median_price": 4.95
+    },
+    {
+      "stock_code": "84879",
+      "product_name": "ASSORTED COLOUR BIRD ORNAMENT",
+      "total_revenue": 129324.49,
+      "total_quantity": 80082,
+      "median_price": 1.69
+    },
+    {
+      "stock_code": "22086",
+      "product_name": "PAPER CHAIN KIT 50'S CHRISTMAS",
+      "total_revenue": 117760.29,
+      "total_quantity": 35084,
+      "median_price": 2.95
+    },
+    {
+      "stock_code": "79321",
+      "product_name": "CHILLI LIGHTS",
+      "total_revenue": 80540.88,
+      "total_quantity": 15841,
+      "median_price": 4.95
+    },
+    {
+      "stock_code": "22197",
+      "product_name": "SMALL POPCORN HOLDER",
+      "total_revenue": 79520.2,
+      "total_quantity": 88499,
+      "median_price": 0.85
+    },
+    {
+      "stock_code": "22386",
+      "product_name": "JUMBO BAG PINK POLKADOT",
+      "total_revenue": 76324.62,
+      "total_quantity": 39437,
+      "median_price": 1.95
+    },
+    {
+      "stock_code": "84347",
+      "product_name": "ROTATING SILVER ANGELS T-LIGHT HLDR",
+      "total_revenue": 71300.4,
+      "total_quantity": 31409,
+      "median_price": 2.55
+    }
+  ],
+  "price_stats": {
+    "tx_min": 0.001,
+    "tx_q1": 1.25,
+    "tx_median": 2.1,
+    "tx_mean": 3.34,
+    "tx_q3": 4.13,
+    "tx_p99": 16.95,
+    "tx_max": 1157.15,
+    "tx_iqr_upper": 8.45,
+    "tx_iqr_outlier_rows": 75053,
+    "product_median_price_q1": 1.25,
+    "product_median_price_median": 2.1,
+    "product_median_price_mean": 3.94,
+    "product_median_price_q3": 4.25,
+    "product_median_price_p99": 29.95
+  },
+  "quantity_stats": {
+    "min": 1,
+    "q1": 1.0,
+    "median": 4.0,
+    "mean": 11.0,
+    "q3": 12.0,
+    "p99": 108.0,
+    "max": 19152,
+    "iqr_upper": 28.5,
+    "iqr_outlier_rows": 53016
+  },
+  "seasonality": {
+    "peak_full_month_2010": "Nov",
+    "peak_full_month_2010_rev": 1429751.84,
+    "peak_full_month_2011": "Nov",
+    "peak_full_month_2011_rev": 1451740.98,
+    "q4_oct_nov_share_2010_pct": 26.93,
+    "top_day_of_week": "Thu",
+    "lowest_day_of_week": "Sat",
+    "peak_hour": 12,
+    "saturday_revenue": 9803.05
+  },
+  "price_qty_stats": {
+    "tx_spearman_price_qty": -0.4257,
+    "tx_pearson_log_price_log_qty": -0.4401,
+    "prod_spearman_price_avg_qty": -0.6048,
+    "prod_spearman_price_total_qty": -0.3883,
+    "prod_log_log_slope": -0.546,
+    "skus_with_2plus_prices": 4253,
+    "skus_with_2plus_prices_pct": 89.92,
+    "skus_with_3plus_prices_and_50plus_tx": 2880,
+    "price_bands": [
+      {
+        "price_band": "\u2264 \u00a31",
+        "transactions": 199339,
+        "mean_qty": 23.343655782360702,
+        "median_qty": 12.0,
+        "total_revenue": 2277395.587
+      },
+      {
+        "price_band": "\u00a31\u2013\u00a32",
+        "transactions": 274378,
+        "mean_qty": 12.831036016007115,
+        "median_qty": 6.0,
+        "total_revenue": 5201073.21
+      },
+      {
+        "price_band": "\u00a32\u2013\u00a35",
+        "transactions": 358272,
+        "mean_qty": 6.448293475348339,
+        "median_qty": 3.0,
+        "total_revenue": 7159180.3
+      },
+      {
+        "price_band": "\u00a35\u2013\u00a310",
+        "transactions": 127303,
+        "mean_qty": 3.4395497356700155,
+        "median_qty": 2.0,
+        "total_revenue": 3107963.45
+      },
+      {
+        "price_band": "\u00a310\u2013\u00a325",
+        "transactions": 40798,
+        "mean_qty": 2.5577724398254817,
+        "median_qty": 1.0,
+        "total_revenue": 1364932.53
+      },
+      {
+        "price_band": "> \u00a325",
+        "transactions": 3262,
+        "mean_qty": 1.9855916615573268,
+        "median_qty": 1.0,
+        "total_revenue": 249249.53
+      }
+    ]
+  },
+  "monthly_summary": [
+    {
+      "month_str": "2009-12",
+      "revenue": 798118.53,
+      "quantity": 425226,
+      "invoices": 1666
+    },
+    {
+      "month_str": "2010-01",
+      "revenue": 612365.502,
+      "quantity": 390417,
+      "invoices": 1049
+    },
+    {
+      "month_str": "2010-02",
+      "revenue": 537926.696,
+      "quantity": 381627,
+      "invoices": 1189
+    },
+    {
+      "month_str": "2010-03",
+      "revenue": 761748.531,
+      "quantity": 525046,
+      "invoices": 1647
+    },
+    {
+      "month_str": "2010-04",
+      "revenue": 646451.562,
+      "quantity": 366072,
+      "invoices": 1435
+    },
+    {
+      "month_str": "2010-05",
+      "revenue": 643585.64,
+      "quantity": 395442,
+      "invoices": 1484
+    },
+    {
+      "month_str": "2010-06",
+      "revenue": 696651.27,
+      "quantity": 406240,
+      "invoices": 1612
+    },
+    {
+      "month_str": "2010-07",
+      "revenue": 633079.42,
+      "quantity": 337560,
+      "invoices": 1507
+    },
+    {
+      "month_str": "2010-08",
+      "revenue": 674192.89,
+      "quantity": 471939,
+      "invoices": 1402
+    },
+    {
+      "month_str": "2010-09",
+      "revenue": 869277.161,
+      "quantity": 583369,
+      "invoices": 1789
+    },
+    {
+      "month_str": "2010-10",
+      "revenue": 1094563.63,
+      "quantity": 619515,
+      "invoices": 2244
+    },
+    {
+      "month_str": "2010-11",
+      "revenue": 1429751.842,
+      "quantity": 724268,
+      "invoices": 2719
+    },
+    {
+      "month_str": "2010-12",
+      "revenue": 775714.95,
+      "quantity": 357531,
+      "invoices": 1550
+    },
+    {
+      "month_str": "2011-01",
+      "revenue": 593255.86,
+      "quantity": 312526,
+      "invoices": 1080
+    },
+    {
+      "month_str": "2011-02",
+      "revenue": 507866.54,
+      "quantity": 282630,
+      "invoices": 1093
+    },
+    {
+      "month_str": "2011-03",
+      "revenue": 689841.84,
+      "quantity": 376183,
+      "invoices": 1440
+    },
+    {
+      "month_str": "2011-04",
+      "revenue": 515469.661,
+      "quantity": 307656,
+      "invoices": 1235
+    },
+    {
+      "month_str": "2011-05",
+      "revenue": 740021.33,
+      "quantity": 394656,
+      "invoices": 1668
+    },
+    {
+      "month_str": "2011-06",
+      "revenue": 698563.99,
+      "quantity": 388060,
+      "invoices": 1524
+    },
+    {
+      "month_str": "2011-07",
+      "revenue": 688087.671,
+      "quantity": 399281,
+      "invoices": 1452
+    },
+    {
+      "month_str": "2011-08",
+      "revenue": 724173.16,
+      "quantity": 420692,
+      "invoices": 1339
+    },
+    {
+      "month_str": "2011-09",
+      "revenue": 1028255.381,
+      "quantity": 568696,
+      "invoices": 1818
+    },
+    {
+      "month_str": "2011-10",
+      "revenue": 1103210.92,
+      "quantity": 619590,
+      "invoices": 2005
+    },
+    {
+      "month_str": "2011-11",
+      "revenue": 1451740.98,
+      "quantity": 746927,
+      "invoices": 2751
+    },
+    {
+      "month_str": "2011-12",
+      "revenue": 445879.65,
+      "quantity": 231643,
+      "invoices": 815
+    }
+  ],
+  "daily_avg_revenue": 26197.29,
+  "daily_max_revenue": 111303.61,
+  "daily_max_date": "2011-11-14"
+}
