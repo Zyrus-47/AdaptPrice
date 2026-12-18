@@ -1,0 +1,254 @@
+{
+  "selected_model_name": "XGBoost",
+  "slice_metrics": {
+    "all_test": {
+      "mae": 10.4956,
+      "rmse": 40.3457,
+      "wape_pct": 90.63,
+      "r2": 0.2317,
+      "mean_bias": -0.4418,
+      "bias_pct": -3.82,
+      "n_rows": 187106
+    },
+    "top100_high_demand": {
+      "mae": 44.6291,
+      "rmse": 121.2772,
+      "wape_pct": 82.97,
+      "r2": 0.1955,
+      "mean_bias": 1.2116,
+      "bias_pct": 2.25,
+      "n_rows": 8108
+    },
+    "active_days_only": {
+      "mae": 15.9897,
+      "rmse": 54.6653,
+      "wape_pct": 73.13,
+      "r2": 0.2085,
+      "mean_bias": -4.6611,
+      "bias_pct": -21.32,
+      "n_rows": 99098
+    },
+    "zero_days_only": {
+      "mae": 4.3092,
+      "rmse": 9.7881,
+      "wape_pct": NaN,
+      "r2": 0.0,
+      "mean_bias": 4.3092,
+      "bias_pct": NaN,
+      "n_rows": 88008
+    },
+    "non_wholesale_days": {
+      "mae": 6.7633,
+      "rmse": 14.3074,
+      "wape_pct": 115.41,
+      "r2": -0.4897,
+      "mean_bias": 2.9455,
+      "bias_pct": 50.26,
+      "n_rows": 178251
+    }
+  },
+  "top10_highest_error_products": [
+    {
+      "stock_code": "22197",
+      "product_name": "SMALL POPCORN HOLDER",
+      "n_days": 86,
+      "total_actual": 28768,
+      "total_pred": 16337.197,
+      "total_abs_error": 20044.944,
+      "mae": 233.081,
+      "wape_pct": 69.678,
+      "mean_bias": -144.544
+    },
+    {
+      "stock_code": "23084",
+      "product_name": "RABBIT NIGHT LIGHT",
+      "n_days": 85,
+      "total_actual": 25755,
+      "total_pred": 10229.088,
+      "total_abs_error": 17356.368,
+      "mae": 204.193,
+      "wape_pct": 67.39,
+      "mean_bias": -182.658
+    },
+    {
+      "stock_code": "84077",
+      "product_name": "WORLD WAR 2 GLIDERS ASSTD DESIGNS",
+      "n_days": 86,
+      "total_actual": 17525,
+      "total_pred": 22855.802,
+      "total_abs_error": 16824.166,
+      "mae": 195.63,
+      "wape_pct": 96.001,
+      "mean_bias": 61.986
+    },
+    {
+      "stock_code": "85099B",
+      "product_name": "JUMBO BAG RED RETROSPOT",
+      "n_days": 86,
+      "total_actual": 16824,
+      "total_pred": 15964.695,
+      "total_abs_error": 11170.517,
+      "mae": 129.89,
+      "wape_pct": 66.396,
+      "mean_bias": -9.992
+    },
+    {
+      "stock_code": "21915",
+      "product_name": "RED HARMONICA IN BOX",
+      "n_days": 84,
+      "total_actual": 11105,
+      "total_pred": 6443.66,
+      "total_abs_error": 9161.226,
+      "mae": 109.062,
+      "wape_pct": 82.496,
+      "mean_bias": -55.492
+    },
+    {
+      "stock_code": "22086",
+      "product_name": "PAPER CHAIN KIT 50'S CHRISTMAS",
+      "n_days": 86,
+      "total_actual": 15515,
+      "total_pred": 10047.333,
+      "total_abs_error": 8861.412,
+      "mae": 103.04,
+      "wape_pct": 57.115,
+      "mean_bias": -63.578
+    },
+    {
+      "stock_code": "21212",
+      "product_name": "PACK OF 72 RETROSPOT CAKE CASES",
+      "n_days": 86,
+      "total_actual": 8580,
+      "total_pred": 12617.193,
+      "total_abs_error": 8389.386,
+      "mae": 97.551,
+      "wape_pct": 97.778,
+      "mean_bias": 46.944
+    },
+    {
+      "stock_code": "85123A",
+      "product_name": "WHITE HANGING HEART T-LIGHT HOLDER",
+      "n_days": 86,
+      "total_actual": 9978,
+      "total_pred": 12887.882,
+      "total_abs_error": 8337.226,
+      "mae": 96.944,
+      "wape_pct": 83.556,
+      "mean_bias": 33.836
+    },
+    {
+      "stock_code": "22952",
+      "product_name": "60 CAKE CASES VINTAGE CHRISTMAS",
+      "n_days": 86,
+      "total_actual": 12606,
+      "total_pred": 8591.838,
+      "total_abs_error": 7955.857,
+      "mae": 92.51,
+      "wape_pct": 63.112,
+      "mean_bias": -46.676
+    },
+    {
+      "stock_code": "22492",
+      "product_name": "MINI PAINT SET VINTAGE",
+      "n_days": 86,
+      "total_actual": 10068,
+      "total_pred": 7574.044,
+      "total_abs_error": 7913.308,
+      "mae": 92.015,
+      "wape_pct": 78.599,
+      "mean_bias": -28.999
+    }
+  ],
+  "shap_top15": [
+    {
+      "feature": "price_change_pct",
+      "mean_abs_shap": 0.5379999876022339,
+      "feature_shap_corr": -0.7567,
+      "share_pct": 15.630000114440918
+    },
+    {
+      "feature": "hist_avg_demand",
+      "mean_abs_shap": 0.4934999942779541,
+      "feature_shap_corr": 0.8139,
+      "share_pct": 14.329999923706055
+    },
+    {
+      "feature": "avg_price",
+      "mean_abs_shap": 0.3481000065803528,
+      "feature_shap_corr": -0.5341,
+      "share_pct": 10.109999656677246
+    },
+    {
+      "feature": "prev_avg_price",
+      "mean_abs_shap": 0.22609999775886536,
+      "feature_shap_corr": 0.4785,
+      "share_pct": 6.570000171661377
+    },
+    {
+      "feature": "product_sales_frequency",
+      "mean_abs_shap": 0.19869999587535858,
+      "feature_shap_corr": 0.8233,
+      "share_pct": 5.769999980926514
+    },
+    {
+      "feature": "day_of_week",
+      "mean_abs_shap": 0.18289999663829803,
+      "feature_shap_corr": -0.7927,
+      "share_pct": 5.309999942779541
+    },
+    {
+      "feature": "sim_available_inventory",
+      "mean_abs_shap": 0.17329999804496765,
+      "feature_shap_corr": 0.3774,
+      "share_pct": 5.03000020980835
+    },
+    {
+      "feature": "hist_median_price",
+      "mean_abs_shap": 0.12409999966621399,
+      "feature_shap_corr": -0.537,
+      "share_pct": 3.5999999046325684
+    },
+    {
+      "feature": "month",
+      "mean_abs_shap": 0.12319999933242798,
+      "feature_shap_corr": -0.0901,
+      "share_pct": 3.5799999237060547
+    },
+    {
+      "feature": "sim_unit_cost",
+      "mean_abs_shap": 0.12120000272989273,
+      "feature_shap_corr": 0.4528,
+      "share_pct": 3.5199999809265137
+    },
+    {
+      "feature": "days_since_prev_sale",
+      "mean_abs_shap": 0.12080000340938568,
+      "feature_shap_corr": 0.386,
+      "share_pct": 3.509999990463257
+    },
+    {
+      "feature": "sim_competitor_price",
+      "mean_abs_shap": 0.11079999804496765,
+      "feature_shap_corr": -0.5907,
+      "share_pct": 3.2200000286102295
+    },
+    {
+      "feature": "rolling_avg_14d",
+      "mean_abs_shap": 0.10520000010728836,
+      "feature_shap_corr": 0.4574,
+      "share_pct": 3.059999942779541
+    },
+    {
+      "feature": "year",
+      "mean_abs_shap": 0.09149999916553497,
+      "feature_shap_corr": 0.0,
+      "share_pct": 2.6600000858306885
+    },
+    {
+      "feature": "hist_total_revenue",
+      "mean_abs_shap": 0.08009999990463257,
+      "feature_shap_corr": 0.6741,
+      "share_pct": 2.3299999237060547
+    }
+  ]
+}

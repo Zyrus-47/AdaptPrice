@@ -26,6 +26,17 @@ PRICE_ELASTICITY_PATH = PROCESSED_DIR / "price_elasticity.csv"
 PHASE2_REPORT_DIR = PROJECT_ROOT / "reports" / "phase2"
 FEATURE_SUMMARY_PATH = PHASE2_REPORT_DIR / "feature_summary.md"
 
+# Phase 3: Demand Forecasting Paths
+MODELS_DIR = PROJECT_ROOT / "models"
+BEST_DEMAND_MODEL_PATH = MODELS_DIR / "best_demand_model.joblib"
+DEMAND_PREPROCESSOR_PATH = MODELS_DIR / "demand_preprocessor.joblib"
+DEMAND_MODEL_METADATA_PATH = MODELS_DIR / "demand_model_metadata.json"
+
+PHASE3_REPORT_DIR = PROJECT_ROOT / "reports" / "phase3"
+MODEL_COMPARISON_PATH = PHASE3_REPORT_DIR / "model_comparison.csv"
+MODEL_EVALUATION_REPORT_PATH = PHASE3_REPORT_DIR / "model_evaluation.md"
+PANEL_COMPARISON_PATH = PHASE3_REPORT_DIR / "panel_comparison.csv"
+
 # ---------------------------------------------------------------------------
 # 2. Feature Engineering & Chronological Train-Test Split Parameters
 # ---------------------------------------------------------------------------
@@ -34,8 +45,24 @@ FEATURE_SUMMARY_PATH = PHASE2_REPORT_DIR / "feature_summary.md"
 # ~18.7% test rows (Sep 2011 – Dec 2011), capturing Q4 seasonality in evaluation.
 TRAIN_TEST_SPLIT_DATE = "2011-09-01"
 
+# Internal chronological validation cutoff strictly inside the training period
+# (used ONLY for XGBoost early stopping; the test set remains 100% untouched).
+TRAIN_VAL_SPLIT_DATE = "2011-07-01"
+
+# Causal zero-sales panel setting:
+# On store trading days (days with >= 1 store-wide sale), a product is included
+# as a zero-sales observation ONLY if it had a positive sale within the past K
+# store trading days. This excludes non-trading days (Saturdays/holidays),
+# pre-launch periods, discontinued items, and extended stockouts/off-seasons
+# WITHOUT peeking at future sales.
+ZERO_FILL_TRAILING_TRADING_DAYS = 5
+
 # Calendar-day rolling windows (strictly past-only: [t - W days, t - 1 day])
 ROLLING_WINDOWS_DAYS = (7, 14)
+
+# Phase 3 model random seed & SHAP sample size
+MODEL_RANDOM_SEED = 42
+SHAP_SAMPLE_SIZE = 4000
 
 # ---------------------------------------------------------------------------
 # 3. Price Elasticity Estimation Thresholds
@@ -160,3 +187,15 @@ MODEL_FEATURE_COLUMNS = (
     + PRODUCT_FEATURE_COLUMNS
     + SIMULATED_BUSINESS_COLUMNS
 )
+
+# Candidate-price compatibility schema for prediction & Phase 4 optimisation:
+# When evaluating an alternative candidate price `p` at prediction time,
+# `CANDIDATE_PRICE_COLUMN` is set to `p` and `PRICE_DEPENDENT_DERIVED_COLUMNS`
+# are dynamically recomputed from strictly past references (`prev_avg_price`,
+# `sim_competitor_price`) so alternative pricing scenarios stay consistent.
+CANDIDATE_PRICE_COLUMN = "avg_price"
+PRICE_DEPENDENT_DERIVED_COLUMNS = [
+    "price_change_pct",
+    "sim_price_vs_competitor_ratio",
+]
+
