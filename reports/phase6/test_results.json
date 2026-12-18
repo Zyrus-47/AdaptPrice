@@ -1,0 +1,269 @@
+{
+  "data_pipeline": {
+    "raw_excel_size_bytes": 45622278,
+    "raw_excel_untouched": true,
+    "cleaned_rows": 1003352,
+    "cleaned_cancelled_rows": 0,
+    "cleaned_non_positive_qty": 0,
+    "cleaned_non_positive_price": 0,
+    "cleaned_missing_desc": 0,
+    "product_daily_rows": 529893,
+    "product_daily_duplicate_keys": 0,
+    "unique_skus_cleaned": 4730,
+    "unique_skus_daily": 4730,
+    "unique_skus_elasticity": 4730,
+    "total_units_cleaned": 11032792,
+    "total_units_daily": 11032792,
+    "total_units_phase3_panel": 11032792,
+    "units_reconciled_exact": true,
+    "total_revenue_cleaned": 19359794.61,
+    "total_revenue_daily": 19359794.61,
+    "revenue_reconciled_exact": true,
+    "train_max_date": "2011-08-31",
+    "test_min_date": "2011-09-01",
+    "chronological_order_valid": true,
+    "sim_columns_prefixed": true
+  },
+  "demand_model": {
+    "selected_model": "XGBoost",
+    "stored_vs_live_max_abs_diff": 5.2e-05,
+    "live_matches_stored": true,
+    "model_comparison_test": [
+      {
+        "model": "Baseline (14d Rolling Avg)",
+        "split": "test",
+        "mae": 11.2514,
+        "rmse": 42.6106,
+        "wape_pct": 97.16,
+        "r2": 0.143,
+        "mean_bias": -2.1671,
+        "bias_pct": -18.71
+      },
+      {
+        "model": "Random Forest",
+        "split": "test",
+        "mae": 10.8986,
+        "rmse": 40.8581,
+        "wape_pct": 94.11,
+        "r2": 0.2121,
+        "mean_bias": -0.0012,
+        "bias_pct": -0.01
+      },
+      {
+        "model": "XGBoost",
+        "split": "test",
+        "mae": 10.4956,
+        "rmse": 40.3457,
+        "wape_pct": 90.63,
+        "r2": 0.2317,
+        "mean_bias": -0.4418,
+        "bias_pct": -3.82
+      }
+    ],
+    "product_group_metrics": {
+      "All Test Rows": {
+        "mae": 10.4956,
+        "rmse": 40.3457,
+        "wape_pct": 90.63,
+        "r2": 0.2317,
+        "mean_bias": -0.4418,
+        "bias_pct": -3.82,
+        "n_rows": 187106,
+        "n_skus": 3198
+      },
+      "Top-100 High-Volume SKUs": {
+        "mae": 44.6291,
+        "rmse": 121.2772,
+        "wape_pct": 82.97,
+        "r2": 0.1955,
+        "mean_bias": 1.2116,
+        "bias_pct": 2.25,
+        "n_rows": 8108,
+        "n_skus": 97
+      },
+      "Mid-Volume SKUs (#101\u2013#500)": {
+        "mae": 19.1665,
+        "rmse": 56.5785,
+        "wape_pct": 86.51,
+        "r2": 0.1949,
+        "mean_bias": -1.0582,
+        "bias_pct": -4.78,
+        "n_rows": 29117,
+        "n_skus": 365
+      },
+      "Long-Tail SKUs (#501+)": {
+        "mae": 6.5797,
+        "rmse": 23.5649,
+        "wape_pct": 97.37,
+        "r2": 0.1648,
+        "mean_bias": -0.4659,
+        "bias_pct": -6.89,
+        "n_rows": 137432,
+        "n_skus": 2479
+      },
+      "Cold-Start Test-Only SKUs": {
+        "mae": 11.2143,
+        "rmse": 35.6126,
+        "wape_pct": 88.99,
+        "r2": 0.2159,
+        "mean_bias": 0.1885,
+        "bias_pct": 1.5,
+        "n_rows": 12449,
+        "n_skus": 257
+      },
+      "Active Sales Days (y > 0)": {
+        "mae": 15.9897,
+        "rmse": 54.6653,
+        "wape_pct": 73.13,
+        "r2": 0.2085,
+        "mean_bias": -4.6611,
+        "bias_pct": -21.32,
+        "n_rows": 99098,
+        "n_skus": 3183
+      },
+      "Zero-Sales Days (y = 0)": {
+        "mae": 4.3092,
+        "rmse": 9.7881,
+        "wape_pct": NaN,
+        "r2": 0.0,
+        "mean_bias": 4.3092,
+        "bias_pct": NaN,
+        "n_rows": 88008,
+        "n_skus": 3163
+      }
+    },
+    "residual_percentiles": {
+      "p01": -96.24,
+      "p05": -22.99,
+      "p25": -0.52,
+      "p50": 0.9,
+      "p75": 4.64,
+      "p95": 22.33,
+      "p99": 56.72
+    },
+    "share_abs_err_le_5_units_pct": 61.84,
+    "share_abs_err_gt_50_units_pct": 3.48
+  },
+  "pricing_optimizer_100skus": {
+    "n_skus_tested": 100,
+    "optimal_found_count": 100,
+    "no_profitable_price_count": 0,
+    "guardrail_pass": "100/100",
+    "reference_included_pass": "100/100",
+    "monotonicity_pass": "100/100",
+    "inventory_cap_pass": "100/100",
+    "formulas_pass": "100/100",
+    "profit_max_selection_pass": "100/100",
+    "uplift_safe_pass": "100/100",
+    "hit_upper_guardrail_plus20": 6,
+    "hit_lower_guardrail_minus20": 0,
+    "near_median_discount_minus1_to_minus5": 61,
+    "other_interior_prices": 33,
+    "profit_vs_revenue_diverged_count": 59,
+    "sum_current_daily_profit": 2029.07,
+    "sum_rev_max_daily_profit": 4566.66,
+    "sum_profit_max_daily_profit": 4906.62,
+    "profit_advantage_over_rev_max": 339.96,
+    "inventory_constrained_at_rec_count": 13
+  },
+  "scenario_simulation": {
+    "sku": "85123A",
+    "source_snapshot_unmutated": true,
+    "all_scenarios_reproducible": true,
+    "scenarios": [
+      {
+        "scenario": "1. Base Case",
+        "status": "optimal_found",
+        "rec_price": 2.9205,
+        "price_change_pct": -1.0,
+        "cur_profit": 168.2221,
+        "rec_profit": 273.3498,
+        "reproducible": true
+      },
+      {
+        "scenario": "2. Festival Demand Increase (+35%)",
+        "status": "optimal_found",
+        "rec_price": 2.9205,
+        "price_change_pct": -1.0,
+        "cur_profit": 227.0998,
+        "rec_profit": 369.0222,
+        "reproducible": true
+      },
+      {
+        "scenario": "3. Demand Drop (-30%)",
+        "status": "optimal_found",
+        "rec_price": 2.9205,
+        "price_change_pct": -1.0,
+        "cur_profit": 117.7554,
+        "rec_profit": 191.3449,
+        "reproducible": true
+      },
+      {
+        "scenario": "4. Low Inventory (15% stock / 120u)",
+        "status": "optimal_found",
+        "rec_price": 3.54,
+        "price_change_pct": 20.0,
+        "cur_profit": 134.592,
+        "rec_profit": 205.392,
+        "reproducible": true
+      },
+      {
+        "scenario": "5. Increased Unit Cost (+20%)",
+        "status": "optimal_found",
+        "rec_price": 3.54,
+        "price_change_pct": 20.0,
+        "cur_profit": 144.8808,
+        "rec_profit": 256.1664,
+        "reproducible": true
+      },
+      {
+        "scenario": "6. Zero Inventory",
+        "status": "no_profitable_price",
+        "rec_price": null,
+        "price_change_pct": null,
+        "cur_profit": 0.0,
+        "rec_profit": null,
+        "reproducible": true
+      },
+      {
+        "scenario": "7. Zero Demand",
+        "status": "no_profitable_price",
+        "rec_price": null,
+        "price_change_pct": null,
+        "cur_profit": 0.0,
+        "rec_profit": null,
+        "reproducible": true
+      },
+      {
+        "scenario": "8. Invalid Negative Cost",
+        "status": "invalid_inputs",
+        "rec_price": null,
+        "price_change_pct": null,
+        "cur_profit": null,
+        "rec_profit": null,
+        "reproducible": true
+      }
+    ]
+  },
+  "performance_timings": {
+    "cold_model_load_ms": 105.5,
+    "cold_features_csv_load_ms": 1647.2,
+    "cold_holdout_gz_load_ms": 724.5,
+    "single_sku_optimization_mean_ms": 37.9,
+    "single_sku_optimization_median_ms": 36.9,
+    "batch_100_skus_optimization_s": 3.86,
+    "dashboard_cold_initial_load_s": 3.84,
+    "dashboard_warm_rerun_ms": 345.9,
+    "product_switch_mean_ms": 323.8,
+    "what_if_slider_mean_ms": 376.9,
+    "market_event_click_ms": 462.6,
+    "page_navigation_ms": {
+      "Demand Forecast": 198.8,
+      "Insights": 275.0,
+      "About": 31.0,
+      "Price Optimiser": 306.6
+    },
+    "sku_preserved_across_nav": true,
+    "event_preserved_across_nav": true
+  }
+}

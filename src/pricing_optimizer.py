@@ -163,33 +163,36 @@ def evaluate_price_grid(
     without re-applying OLS elasticity. Applies explicit `demand_multiplier`
     (for scenario testing) before capping fulfilled units at `available_inventory`.
     """
-    prices = np.asarray(list(candidate_prices), dtype=float)
+    prices = np.round(np.asarray(list(candidate_prices), dtype=float), 4)
     if len(prices) == 0:
         raise ValueError("`candidate_prices` must contain at least one price.")
+
+    cost_rounded = round(float(unit_cost), 4)
+    inv_val = float(available_inventory)
 
     base = dict(product_snapshot) if isinstance(product_snapshot, Mapping) else product_snapshot.to_dict()
     grid_input = pd.DataFrame([base] * len(prices))
     # Ensure scenario-level simulated business features align with evaluation inputs
-    grid_input["sim_unit_cost"] = float(unit_cost)
-    grid_input["sim_available_inventory"] = float(available_inventory)
+    grid_input["sim_unit_cost"] = cost_rounded
+    grid_input["sim_available_inventory"] = inv_val
 
     raw_predicted_demand = predict_demand(grid_input, candidate_price=prices, artifacts=artifacts)
-    adjusted_demand = np.maximum(raw_predicted_demand * float(demand_multiplier), 0.0)
-    expected_units_sold = np.minimum(adjusted_demand, float(available_inventory))
-    expected_revenue = prices * expected_units_sold
-    unit_margin = prices - float(unit_cost)
-    expected_profit = unit_margin * expected_units_sold
+    adjusted_demand = np.round(np.maximum(raw_predicted_demand * float(demand_multiplier), 0.0), 4)
+    expected_units_sold = np.round(np.minimum(adjusted_demand, inv_val), 4)
+    expected_revenue = np.round(prices * expected_units_sold, 4)
+    unit_margin = np.round(prices - cost_rounded, 4)
+    expected_profit = np.round(unit_margin * expected_units_sold, 4)
 
     return pd.DataFrame(
         {
-            "candidate_price": np.round(prices, 4),
+            "candidate_price": prices,
             "raw_predicted_demand": np.round(raw_predicted_demand, 4),
-            "predicted_demand": np.round(adjusted_demand, 4),
-            "expected_units_sold": np.round(expected_units_sold, 4),
-            "expected_revenue": np.round(expected_revenue, 4),
-            "unit_margin": np.round(unit_margin, 4),
-            "expected_profit": np.round(expected_profit, 4),
-            "is_inventory_constrained": adjusted_demand > float(available_inventory),
+            "predicted_demand": adjusted_demand,
+            "expected_units_sold": expected_units_sold,
+            "expected_revenue": expected_revenue,
+            "unit_margin": unit_margin,
+            "expected_profit": expected_profit,
+            "is_inventory_constrained": adjusted_demand > inv_val,
             "is_profitable": expected_profit > config.PROFIT_ZERO_EPSILON,
         }
     )
